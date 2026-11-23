@@ -1,0 +1,2258 @@
+{
+  "version": "1.0.0",
+  "allergeni_standard": [
+    "glutine",
+    "crostacei",
+    "uova",
+    "pesce",
+    "arachidi",
+    "soia",
+    "latte",
+    "frutta_a_guscio",
+    "sedano",
+    "senape",
+    "sesamo",
+    "anidride_solforosa",
+    "lupini",
+    "molluschi"
+  ],
+  "totale_ricette": 55,
+  "ricette": [
+    {
+      "id": "rec_001",
+      "nome": "Porridge di avena con banana e mandorle",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 10,
+      "porzioni": 1,
+      "kcal": 415,
+      "macro": {
+        "proteine_g": 13.0,
+        "carboidrati_g": 61.0,
+        "grassi_g": 13.0
+      },
+      "allergeni": [
+        "glutine",
+        "frutta_a_guscio"
+      ],
+      "ingredienti": [
+        {
+          "nome": "fiocchi di avena",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "acqua",
+          "quantita": 200,
+          "unita": "ml"
+        },
+        {
+          "nome": "banana",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "mandorle",
+          "quantita": 15,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_002",
+      "nome": "Yogurt greco con miele e noci",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 5,
+      "porzioni": 1,
+      "kcal": 310,
+      "macro": {
+        "proteine_g": 20.0,
+        "carboidrati_g": 22.0,
+        "grassi_g": 15.5
+      },
+      "allergeni": [
+        "latte",
+        "frutta_a_guscio"
+      ],
+      "ingredienti": [
+        {
+          "nome": "yogurt greco 0%",
+          "quantita": 170,
+          "unita": "g"
+        },
+        {
+          "nome": "miele",
+          "quantita": 15,
+          "unita": "g"
+        },
+        {
+          "nome": "noci",
+          "quantita": 20,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_003",
+      "nome": "Pane integrale tostato con uova strapazzate",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 10,
+      "porzioni": 1,
+      "kcal": 385,
+      "macro": {
+        "proteine_g": 21.0,
+        "carboidrati_g": 34.0,
+        "grassi_g": 18.0
+      },
+      "allergeni": [
+        "glutine",
+        "uova"
+      ],
+      "ingredienti": [
+        {
+          "nome": "pane integrale",
+          "quantita": 70,
+          "unita": "g"
+        },
+        {
+          "nome": "uova",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 5,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_004",
+      "nome": "Pancake proteici alla banana senza glutine",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 15,
+      "porzioni": 1,
+      "kcal": 360,
+      "macro": {
+        "proteine_g": 19.5,
+        "carboidrati_g": 45.0,
+        "grassi_g": 11.0
+      },
+      "allergeni": [
+        "uova"
+      ],
+      "ingredienti": [
+        {
+          "nome": "banana",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "uova",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "farina di riso",
+          "quantita": 30,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_005",
+      "nome": "Fette biscottate integrali con ricotta e marmellata",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 5,
+      "porzioni": 1,
+      "kcal": 330,
+      "macro": {
+        "proteine_g": 13.5,
+        "carboidrati_g": 48.0,
+        "grassi_g": 9.0
+      },
+      "allergeni": [
+        "glutine",
+        "latte"
+      ],
+      "ingredienti": [
+        {
+          "nome": "fette biscottate integrali",
+          "quantita": 40,
+          "unita": "g"
+        },
+        {
+          "nome": "ricotta vaccina",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "confettura di fragole",
+          "quantita": 25,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_006",
+      "nome": "Avocado toast con pane di segale e semi di zucca",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 8,
+      "porzioni": 1,
+      "kcal": 370,
+      "macro": {
+        "proteine_g": 10.5,
+        "carboidrati_g": 36.0,
+        "grassi_g": 20.5
+      },
+      "allergeni": [
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "pane di segale",
+          "quantita": 70,
+          "unita": "g"
+        },
+        {
+          "nome": "avocado",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "semi di zucca",
+          "quantita": 10,
+          "unita": "g"
+        },
+        {
+          "nome": "succo di limone",
+          "quantita": 5,
+          "unita": "ml"
+        }
+      ]
+    },
+    {
+      "id": "rec_007",
+      "nome": "Frullato proteico ai frutti di bosco e bevanda di soia",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 5,
+      "porzioni": 1,
+      "kcal": 295,
+      "macro": {
+        "proteine_g": 16.0,
+        "carboidrati_g": 40.0,
+        "grassi_g": 7.5
+      },
+      "allergeni": [
+        "soia"
+      ],
+      "ingredienti": [
+        {
+          "nome": "bevanda di soia",
+          "quantita": 250,
+          "unita": "ml"
+        },
+        {
+          "nome": "frutti di bosco",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "banana",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "semi di chia",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_008",
+      "nome": "Latte parzialmente scremato con muesli croccante",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 3,
+      "porzioni": 1,
+      "kcal": 355,
+      "macro": {
+        "proteine_g": 14.0,
+        "carboidrati_g": 54.0,
+        "grassi_g": 9.0
+      },
+      "allergeni": [
+        "latte",
+        "glutine",
+        "frutta_a_guscio"
+      ],
+      "ingredienti": [
+        {
+          "nome": "latte parzialmente scremato",
+          "quantita": 250,
+          "unita": "ml"
+        },
+        {
+          "nome": "muesli con avena e nocciole",
+          "quantita": 60,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_009",
+      "nome": "Chia pudding al cocco e mango",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 10,
+      "porzioni": 1,
+      "kcal": 340,
+      "macro": {
+        "proteine_g": 8.5,
+        "carboidrati_g": 42.0,
+        "grassi_g": 15.0
+      },
+      "allergeni": [],
+      "ingredienti": [
+        {
+          "nome": "semi di chia",
+          "quantita": 30,
+          "unita": "g"
+        },
+        {
+          "nome": "bevanda al cocco",
+          "quantita": 200,
+          "unita": "ml"
+        },
+        {
+          "nome": "mango",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "sciroppo d'acero",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_010",
+      "nome": "Omelette dolce con albumi, cacao e mela",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 12,
+      "porzioni": 1,
+      "kcal": 275,
+      "macro": {
+        "proteine_g": 24.0,
+        "carboidrati_g": 35.0,
+        "grassi_g": 4.0
+      },
+      "allergeni": [
+        "uova"
+      ],
+      "ingredienti": [
+        {
+          "nome": "albume d'uovo",
+          "quantita": 200,
+          "unita": "g"
+        },
+        {
+          "nome": "mela",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "cacao amaro in polvere",
+          "quantita": 10,
+          "unita": "g"
+        },
+        {
+          "nome": "miele",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_011",
+      "nome": "Pane tostato con burro d'arachidi e fragole",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 5,
+      "porzioni": 1,
+      "kcal": 395,
+      "macro": {
+        "proteine_g": 14.5,
+        "carboidrati_g": 44.0,
+        "grassi_g": 17.5
+      },
+      "allergeni": [
+        "glutine",
+        "arachidi"
+      ],
+      "ingredienti": [
+        {
+          "nome": "pane integrale",
+          "quantita": 70,
+          "unita": "g"
+        },
+        {
+          "nome": "burro di arachidi",
+          "quantita": 25,
+          "unita": "g"
+        },
+        {
+          "nome": "fragole",
+          "quantita": 100,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_012",
+      "nome": "Gallette di riso con hummus di ceci e pomodorini",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 5,
+      "porzioni": 1,
+      "kcal": 290,
+      "macro": {
+        "proteine_g": 9.5,
+        "carboidrati_g": 42.0,
+        "grassi_g": 9.0
+      },
+      "allergeni": [
+        "sesamo"
+      ],
+      "ingredienti": [
+        {
+          "nome": "gallette di riso",
+          "quantita": 40,
+          "unita": "g"
+        },
+        {
+          "nome": "ceci cotti",
+          "quantita": 70,
+          "unita": "g"
+        },
+        {
+          "nome": "tahina",
+          "quantita": 10,
+          "unita": "g"
+        },
+        {
+          "nome": "pomodorini",
+          "quantita": 80,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_013",
+      "nome": "Crepes di grano saraceno con crema di nocciole",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 15,
+      "porzioni": 1,
+      "kcal": 390,
+      "macro": {
+        "proteine_g": 13.5,
+        "carboidrati_g": 46.0,
+        "grassi_g": 16.5
+      },
+      "allergeni": [
+        "uova",
+        "latte",
+        "frutta_a_guscio"
+      ],
+      "ingredienti": [
+        {
+          "nome": "farina di grano saraceno",
+          "quantita": 45,
+          "unita": "g"
+        },
+        {
+          "nome": "uova",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "latte parzialmente scremato",
+          "quantita": 100,
+          "unita": "ml"
+        },
+        {
+          "nome": "crema spalmabile alle nocciole",
+          "quantita": 20,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_014",
+      "nome": "Yogurt di soia con kiwi, semi di lino e fiocchi di mais",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 5,
+      "porzioni": 1,
+      "kcal": 305,
+      "macro": {
+        "proteine_g": 11.5,
+        "carboidrati_g": 45.0,
+        "grassi_g": 8.5
+      },
+      "allergeni": [
+        "soia"
+      ],
+      "ingredienti": [
+        {
+          "nome": "yogurt di soia al naturale",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "fiocchi di mais",
+          "quantita": 40,
+          "unita": "g"
+        },
+        {
+          "nome": "kiwi",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "semi di lino",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_015",
+      "nome": "Uova all'occhio di bue con pane senza glutine e arancia",
+      "categoria": "colazione",
+      "tempo_preparazione_min": 10,
+      "porzioni": 1,
+      "kcal": 405,
+      "macro": {
+        "proteine_g": 17.5,
+        "carboidrati_g": 45.0,
+        "grassi_g": 17.0
+      },
+      "allergeni": [
+        "uova"
+      ],
+      "ingredienti": [
+        {
+          "nome": "uova",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "pane senza glutine",
+          "quantita": 65,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 5,
+          "unita": "g"
+        },
+        {
+          "nome": "arancia",
+          "quantita": 150,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_016",
+      "nome": "Pasta integrale al pomodoro fresco e basilico con parmigiano",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 15,
+      "porzioni": 1,
+      "kcal": 490,
+      "macro": {
+        "proteine_g": 18.5,
+        "carboidrati_g": 72.0,
+        "grassi_g": 14.0
+      },
+      "allergeni": [
+        "glutine",
+        "latte"
+      ],
+      "ingredienti": [
+        {
+          "nome": "pasta integrale",
+          "quantita": 90,
+          "unita": "g"
+        },
+        {
+          "nome": "pomodori pelati",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        },
+        {
+          "nome": "parmigiano reggiano",
+          "quantita": 15,
+          "unita": "g"
+        },
+        {
+          "nome": "basilico",
+          "quantita": 5,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_017",
+      "nome": "Riso basmati con petto di pollo al curry e zucchine",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 560,
+      "macro": {
+        "proteine_g": 42.0,
+        "carboidrati_g": 68.0,
+        "grassi_g": 13.0
+      },
+      "allergeni": [],
+      "ingredienti": [
+        {
+          "nome": "riso basmati",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "petto di pollo",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "zucchine",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        },
+        {
+          "nome": "curry in polvere",
+          "quantita": 3,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_018",
+      "nome": "Insalata di farro con ceci, pomodorini e feta",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 20,
+      "porzioni": 1,
+      "kcal": 520,
+      "macro": {
+        "proteine_g": 22.0,
+        "carboidrati_g": 65.0,
+        "grassi_g": 18.5
+      },
+      "allergeni": [
+        "glutine",
+        "latte"
+      ],
+      "ingredienti": [
+        {
+          "nome": "farro perlato",
+          "quantita": 70,
+          "unita": "g"
+        },
+        {
+          "nome": "ceci cotti",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "feta",
+          "quantita": 40,
+          "unita": "g"
+        },
+        {
+          "nome": "pomodorini",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_019",
+      "nome": "Spaghetti integrali con tonno, capperi e olive",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 15,
+      "porzioni": 1,
+      "kcal": 545,
+      "macro": {
+        "proteine_g": 32.0,
+        "carboidrati_g": 69.0,
+        "grassi_g": 15.5
+      },
+      "allergeni": [
+        "glutine",
+        "pesce"
+      ],
+      "ingredienti": [
+        {
+          "nome": "spaghetti integrali",
+          "quantita": 85,
+          "unita": "g"
+        },
+        {
+          "nome": "tonno al naturale",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "olive nere",
+          "quantita": 20,
+          "unita": "g"
+        },
+        {
+          "nome": "capperi",
+          "quantita": 10,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_020",
+      "nome": "Quinoa con salmone affumicato, avocado e cetrioli",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 20,
+      "porzioni": 1,
+      "kcal": 575,
+      "macro": {
+        "proteine_g": 28.0,
+        "carboidrati_g": 54.0,
+        "grassi_g": 27.0
+      },
+      "allergeni": [
+        "pesce"
+      ],
+      "ingredienti": [
+        {
+          "nome": "quinoa",
+          "quantita": 75,
+          "unita": "g"
+        },
+        {
+          "nome": "salmone affumicato",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "avocado",
+          "quantita": 70,
+          "unita": "g"
+        },
+        {
+          "nome": "cetrioli",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 5,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_021",
+      "nome": "Pasta e lenticchie alla mediterranea",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 510,
+      "macro": {
+        "proteine_g": 23.0,
+        "carboidrati_g": 78.0,
+        "grassi_g": 11.5
+      },
+      "allergeni": [
+        "glutine",
+        "sedano"
+      ],
+      "ingredienti": [
+        {
+          "nome": "pasta corta di semola",
+          "quantita": 70,
+          "unita": "g"
+        },
+        {
+          "nome": "lenticchie cotte",
+          "quantita": 130,
+          "unita": "g"
+        },
+        {
+          "nome": "carote",
+          "quantita": 50,
+          "unita": "g"
+        },
+        {
+          "nome": "sedano",
+          "quantita": 30,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_022",
+      "nome": "Risotto agli asparagi con parmigiano reggiano",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 505,
+      "macro": {
+        "proteine_g": 16.5,
+        "carboidrati_g": 73.0,
+        "grassi_g": 16.0
+      },
+      "allergeni": [
+        "latte",
+        "sedano"
+      ],
+      "ingredienti": [
+        {
+          "nome": "riso carnaroli",
+          "quantita": 85,
+          "unita": "g"
+        },
+        {
+          "nome": "asparagi",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "parmigiano reggiano",
+          "quantita": 20,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        },
+        {
+          "nome": "sedano",
+          "quantita": 25,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_023",
+      "nome": "Bowl di riso venere, tofu grigliato, edamame e salsa di soia",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 540,
+      "macro": {
+        "proteine_g": 27.0,
+        "carboidrati_g": 64.0,
+        "grassi_g": 19.0
+      },
+      "allergeni": [
+        "soia",
+        "sesamo"
+      ],
+      "ingredienti": [
+        {
+          "nome": "riso venere",
+          "quantita": 75,
+          "unita": "g"
+        },
+        {
+          "nome": "tofu al naturale",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "edamame sgusciati",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "salsa di soia",
+          "quantita": 15,
+          "unita": "ml"
+        },
+        {
+          "nome": "olio di sesamo",
+          "quantita": 8,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_024",
+      "nome": "Penne integrali al pesto di basilico e pinoli con fagiolini",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 18,
+      "porzioni": 1,
+      "kcal": 580,
+      "macro": {
+        "proteine_g": 17.5,
+        "carboidrati_g": 71.0,
+        "grassi_g": 25.0
+      },
+      "allergeni": [
+        "glutine",
+        "latte",
+        "frutta_a_guscio"
+      ],
+      "ingredienti": [
+        {
+          "nome": "penne integrali",
+          "quantita": 85,
+          "unita": "g"
+        },
+        {
+          "nome": "fagiolini",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "basilico",
+          "quantita": 20,
+          "unita": "g"
+        },
+        {
+          "nome": "pinoli",
+          "quantita": 15,
+          "unita": "g"
+        },
+        {
+          "nome": "parmigiano reggiano",
+          "quantita": 15,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 12,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_025",
+      "nome": "Cous cous con verdure grigliate e straccetti di tacchino",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 20,
+      "porzioni": 1,
+      "kcal": 530,
+      "macro": {
+        "proteine_g": 38.0,
+        "carboidrati_g": 65.0,
+        "grassi_g": 13.0
+      },
+      "allergeni": [
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "cous cous",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "fesa di tacchino",
+          "quantita": 140,
+          "unita": "g"
+        },
+        {
+          "nome": "peperoni",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "melanzane",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_026",
+      "nome": "Gnocchi di patate con ragu di lenticchie rosse",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 20,
+      "porzioni": 1,
+      "kcal": 525,
+      "macro": {
+        "proteine_g": 19.5,
+        "carboidrati_g": 86.0,
+        "grassi_g": 11.0
+      },
+      "allergeni": [
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "gnocchi di patate",
+          "quantita": 180,
+          "unita": "g"
+        },
+        {
+          "nome": "lenticchie rosse decorticate",
+          "quantita": 50,
+          "unita": "g"
+        },
+        {
+          "nome": "passata di pomodoro",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_027",
+      "nome": "Pasta di mais senza glutine con gamberetti e zucchine",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 18,
+      "porzioni": 1,
+      "kcal": 515,
+      "macro": {
+        "proteine_g": 31.0,
+        "carboidrati_g": 70.0,
+        "grassi_g": 12.0
+      },
+      "allergeni": [
+        "crostacei"
+      ],
+      "ingredienti": [
+        {
+          "nome": "pasta di mais senza glutine",
+          "quantita": 85,
+          "unita": "g"
+        },
+        {
+          "nome": "gamberetti sgusciati",
+          "quantita": 130,
+          "unita": "g"
+        },
+        {
+          "nome": "zucchine",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_028",
+      "nome": "Insalata di patate lesse, fagiolini, uova sode e tonno",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 535,
+      "macro": {
+        "proteine_g": 35.0,
+        "carboidrati_g": 46.0,
+        "grassi_g": 23.0
+      },
+      "allergeni": [
+        "uova",
+        "pesce"
+      ],
+      "ingredienti": [
+        {
+          "nome": "patate",
+          "quantita": 220,
+          "unita": "g"
+        },
+        {
+          "nome": "fagiolini",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "uova",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "tonno sott'olio sgocciolato",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 8,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_029",
+      "nome": "Orzo perlato con funghi champignon, piselli e prosciutto cotto",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 510,
+      "macro": {
+        "proteine_g": 26.0,
+        "carboidrati_g": 72.0,
+        "grassi_g": 12.5
+      },
+      "allergeni": [
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "orzo perlato",
+          "quantita": 75,
+          "unita": "g"
+        },
+        {
+          "nome": "funghi champignon",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "piselli",
+          "quantita": 70,
+          "unita": "g"
+        },
+        {
+          "nome": "prosciutto cotto magro",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_030",
+      "nome": "Piadina integrale con bresaola, rucola e scaglie di grana",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 10,
+      "porzioni": 1,
+      "kcal": 495,
+      "macro": {
+        "proteine_g": 34.0,
+        "carboidrati_g": 48.0,
+        "grassi_g": 18.0
+      },
+      "allergeni": [
+        "glutine",
+        "latte"
+      ],
+      "ingredienti": [
+        {
+          "nome": "piadina integrale",
+          "quantita": 90,
+          "unita": "g"
+        },
+        {
+          "nome": "bresaola",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "rucola",
+          "quantita": 40,
+          "unita": "g"
+        },
+        {
+          "nome": "grana padano",
+          "quantita": 20,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_031",
+      "nome": "Spaghetti alle vongole veraci e prezzemolo",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 20,
+      "porzioni": 1,
+      "kcal": 485,
+      "macro": {
+        "proteine_g": 22.0,
+        "carboidrati_g": 70.0,
+        "grassi_g": 12.5
+      },
+      "allergeni": [
+        "glutine",
+        "molluschi"
+      ],
+      "ingredienti": [
+        {
+          "nome": "spaghetti di semola",
+          "quantita": 85,
+          "unita": "g"
+        },
+        {
+          "nome": "vongole con guscio",
+          "quantita": 250,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        },
+        {
+          "nome": "prezzemolo",
+          "quantita": 5,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_032",
+      "nome": "Polenta con spezzatino di manzo magro e carote",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 40,
+      "porzioni": 1,
+      "kcal": 555,
+      "macro": {
+        "proteine_g": 35.0,
+        "carboidrati_g": 68.0,
+        "grassi_g": 15.5
+      },
+      "allergeni": [],
+      "ingredienti": [
+        {
+          "nome": "farina di mais per polenta",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "manzo magro",
+          "quantita": 130,
+          "unita": "g"
+        },
+        {
+          "nome": "carote",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "passata di pomodoro",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_033",
+      "nome": "Fusilli integrali con ricotta, spinaci e noci",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 18,
+      "porzioni": 1,
+      "kcal": 565,
+      "macro": {
+        "proteine_g": 22.0,
+        "carboidrati_g": 68.0,
+        "grassi_g": 22.5
+      },
+      "allergeni": [
+        "glutine",
+        "latte",
+        "frutta_a_guscio"
+      ],
+      "ingredienti": [
+        {
+          "nome": "fusilli integrali",
+          "quantita": 85,
+          "unita": "g"
+        },
+        {
+          "nome": "ricotta vaccina",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "spinaci freschi",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "noci",
+          "quantita": 15,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 5,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_034",
+      "nome": "Riso integrale con fagioli neri, mais e peperoni",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 520,
+      "macro": {
+        "proteine_g": 18.5,
+        "carboidrati_g": 84.0,
+        "grassi_g": 12.0
+      },
+      "allergeni": [],
+      "ingredienti": [
+        {
+          "nome": "riso integrale",
+          "quantita": 75,
+          "unita": "g"
+        },
+        {
+          "nome": "fagioli neri cotti",
+          "quantita": 110,
+          "unita": "g"
+        },
+        {
+          "nome": "mais dolce",
+          "quantita": 50,
+          "unita": "g"
+        },
+        {
+          "nome": "peperoni",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_035",
+      "nome": "Pasta alla carbonara leggera con zucchine",
+      "categoria": "pranzo",
+      "tempo_preparazione_min": 20,
+      "porzioni": 1,
+      "kcal": 590,
+      "macro": {
+        "proteine_g": 26.5,
+        "carboidrati_g": 70.0,
+        "grassi_g": 22.5
+      },
+      "allergeni": [
+        "glutine",
+        "uova",
+        "latte"
+      ],
+      "ingredienti": [
+        {
+          "nome": "rigatoni di semola",
+          "quantita": 85,
+          "unita": "g"
+        },
+        {
+          "nome": "uova",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "zucchine",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "pecorino romano",
+          "quantita": 20,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 8,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_036",
+      "nome": "Filetto di salmone al forno con patate e broccoletti",
+      "categoria": "cena",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 540,
+      "macro": {
+        "proteine_g": 35.0,
+        "carboidrati_g": 38.0,
+        "grassi_g": 27.0
+      },
+      "allergeni": [
+        "pesce"
+      ],
+      "ingredienti": [
+        {
+          "nome": "filetto di salmone",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "patate",
+          "quantita": 180,
+          "unita": "g"
+        },
+        {
+          "nome": "broccoli",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 8,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_037",
+      "nome": "Petto di pollo alla piastra con insalata mista e pane integrale",
+      "categoria": "cena",
+      "tempo_preparazione_min": 15,
+      "porzioni": 1,
+      "kcal": 465,
+      "macro": {
+        "proteine_g": 44.0,
+        "carboidrati_g": 36.0,
+        "grassi_g": 15.5
+      },
+      "allergeni": [
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "petto di pollo",
+          "quantita": 170,
+          "unita": "g"
+        },
+        {
+          "nome": "lattuga",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "pomodorini",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "pane integrale",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 12,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_038",
+      "nome": "Merluzzo al vapore con patate lesse, olive e prezzemolo",
+      "categoria": "cena",
+      "tempo_preparazione_min": 20,
+      "porzioni": 1,
+      "kcal": 410,
+      "macro": {
+        "proteine_g": 34.0,
+        "carboidrati_g": 39.0,
+        "grassi_g": 13.0
+      },
+      "allergeni": [
+        "pesce"
+      ],
+      "ingredienti": [
+        {
+          "nome": "filetto di merluzzo",
+          "quantita": 180,
+          "unita": "g"
+        },
+        {
+          "nome": "patate",
+          "quantita": 200,
+          "unita": "g"
+        },
+        {
+          "nome": "olive nere",
+          "quantita": 15,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_039",
+      "nome": "Frittata al forno con zucchine, cipolla e pane di segale",
+      "categoria": "cena",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 445,
+      "macro": {
+        "proteine_g": 22.5,
+        "carboidrati_g": 38.0,
+        "grassi_g": 22.0
+      },
+      "allergeni": [
+        "uova",
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "uova",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "zucchine",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "cipolla",
+          "quantita": 40,
+          "unita": "g"
+        },
+        {
+          "nome": "pane di segale",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 8,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_040",
+      "nome": "Vellutata di zucca e ceci con crostini integrali",
+      "categoria": "cena",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 430,
+      "macro": {
+        "proteine_g": 16.5,
+        "carboidrati_g": 62.0,
+        "grassi_g": 12.5
+      },
+      "allergeni": [
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "zucca",
+          "quantita": 250,
+          "unita": "g"
+        },
+        {
+          "nome": "ceci cotti",
+          "quantita": 130,
+          "unita": "g"
+        },
+        {
+          "nome": "pane integrale",
+          "quantita": 50,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_041",
+      "nome": "Orata al cartoccio con pomodorini, finocchi e gallette di mais",
+      "categoria": "cena",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 425,
+      "macro": {
+        "proteine_g": 35.0,
+        "carboidrati_g": 34.0,
+        "grassi_g": 16.5
+      },
+      "allergeni": [
+        "pesce"
+      ],
+      "ingredienti": [
+        {
+          "nome": "filetto di orata",
+          "quantita": 170,
+          "unita": "g"
+        },
+        {
+          "nome": "finocchi",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "pomodorini",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "gallette di mais",
+          "quantita": 35,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_042",
+      "nome": "Burger di lenticchie e avena con carote saltate",
+      "categoria": "cena",
+      "tempo_preparazione_min": 20,
+      "porzioni": 1,
+      "kcal": 450,
+      "macro": {
+        "proteine_g": 19.0,
+        "carboidrati_g": 62.0,
+        "grassi_g": 13.5
+      },
+      "allergeni": [
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "lenticchie cotte",
+          "quantita": 160,
+          "unita": "g"
+        },
+        {
+          "nome": "fiocchi di avena",
+          "quantita": 40,
+          "unita": "g"
+        },
+        {
+          "nome": "carote",
+          "quantita": 180,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_043",
+      "nome": "Tagliata di manzo con rucola, pomodorini e patate al forno",
+      "categoria": "cena",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 525,
+      "macro": {
+        "proteine_g": 39.0,
+        "carboidrati_g": 38.0,
+        "grassi_g": 23.5
+      },
+      "allergeni": [],
+      "ingredienti": [
+        {
+          "nome": "controfiletto di manzo",
+          "quantita": 160,
+          "unita": "g"
+        },
+        {
+          "nome": "patate",
+          "quantita": 180,
+          "unita": "g"
+        },
+        {
+          "nome": "rucola",
+          "quantita": 50,
+          "unita": "g"
+        },
+        {
+          "nome": "pomodorini",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_044",
+      "nome": "Caprese con mozzarella fior di latte, pomodori e pane integrale",
+      "categoria": "cena",
+      "tempo_preparazione_min": 5,
+      "porzioni": 1,
+      "kcal": 515,
+      "macro": {
+        "proteine_g": 26.0,
+        "carboidrati_g": 42.0,
+        "grassi_g": 26.5
+      },
+      "allergeni": [
+        "latte",
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "mozzarella vaccina",
+          "quantita": 125,
+          "unita": "g"
+        },
+        {
+          "nome": "pomodori ramati",
+          "quantita": 200,
+          "unita": "g"
+        },
+        {
+          "nome": "pane integrale",
+          "quantita": 65,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 8,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_045",
+      "nome": "Tofu saltato con broccoli, mandorle e riso basmati",
+      "categoria": "cena",
+      "tempo_preparazione_min": 20,
+      "porzioni": 1,
+      "kcal": 495,
+      "macro": {
+        "proteine_g": 24.5,
+        "carboidrati_g": 54.0,
+        "grassi_g": 19.5
+      },
+      "allergeni": [
+        "soia",
+        "frutta_a_guscio"
+      ],
+      "ingredienti": [
+        {
+          "nome": "tofu al naturale",
+          "quantita": 140,
+          "unita": "g"
+        },
+        {
+          "nome": "broccoli",
+          "quantita": 180,
+          "unita": "g"
+        },
+        {
+          "nome": "riso basmati",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "mandorle",
+          "quantita": 15,
+          "unita": "g"
+        },
+        {
+          "nome": "salsa di soia",
+          "quantita": 10,
+          "unita": "ml"
+        }
+      ]
+    },
+    {
+      "id": "rec_046",
+      "nome": "Scaloppine di tacchino al limone con spinaci e pane senza glutine",
+      "categoria": "cena",
+      "tempo_preparazione_min": 18,
+      "porzioni": 1,
+      "kcal": 440,
+      "macro": {
+        "proteine_g": 40.0,
+        "carboidrati_g": 35.0,
+        "grassi_g": 15.0
+      },
+      "allergeni": [],
+      "ingredienti": [
+        {
+          "nome": "fesa di tacchino",
+          "quantita": 160,
+          "unita": "g"
+        },
+        {
+          "nome": "spinaci freschi",
+          "quantita": 180,
+          "unita": "g"
+        },
+        {
+          "nome": "pane senza glutine",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        },
+        {
+          "nome": "succo di limone",
+          "quantita": 15,
+          "unita": "ml"
+        }
+      ]
+    },
+    {
+      "id": "rec_047",
+      "nome": "Seppie in umido con piselli e pane tostato",
+      "categoria": "cena",
+      "tempo_preparazione_min": 30,
+      "porzioni": 1,
+      "kcal": 435,
+      "macro": {
+        "proteine_g": 32.0,
+        "carboidrati_g": 48.0,
+        "grassi_g": 12.0
+      },
+      "allergeni": [
+        "molluschi",
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "seppie pulite",
+          "quantita": 160,
+          "unita": "g"
+        },
+        {
+          "nome": "piselli",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "passata di pomodoro",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "pane integrale",
+          "quantita": 50,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_048",
+      "nome": "Zuppa di fagioli cannellini, cavolo nero e crostini",
+      "categoria": "cena",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 440,
+      "macro": {
+        "proteine_g": 18.0,
+        "carboidrati_g": 64.0,
+        "grassi_g": 12.0
+      },
+      "allergeni": [
+        "glutine",
+        "sedano"
+      ],
+      "ingredienti": [
+        {
+          "nome": "fagioli cannellini cotti",
+          "quantita": 160,
+          "unita": "g"
+        },
+        {
+          "nome": "cavolo nero",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "sedano",
+          "quantita": 30,
+          "unita": "g"
+        },
+        {
+          "nome": "pane integrale",
+          "quantita": 55,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_049",
+      "nome": "Polpette di ricotta e spinaci al forno con insalata",
+      "categoria": "cena",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 455,
+      "macro": {
+        "proteine_g": 24.0,
+        "carboidrati_g": 38.0,
+        "grassi_g": 22.5
+      },
+      "allergeni": [
+        "latte",
+        "uova",
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "ricotta vaccina",
+          "quantita": 140,
+          "unita": "g"
+        },
+        {
+          "nome": "spinaci freschi",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "uova",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "pangrattato",
+          "quantita": 30,
+          "unita": "g"
+        },
+        {
+          "nome": "lattuga",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 8,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_050",
+      "nome": "Sgombro al forno con cipolle rosse, patate e rosmarino",
+      "categoria": "cena",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 510,
+      "macro": {
+        "proteine_g": 31.0,
+        "carboidrati_g": 38.0,
+        "grassi_g": 25.5
+      },
+      "allergeni": [
+        "pesce"
+      ],
+      "ingredienti": [
+        {
+          "nome": "filetto di sgombro",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "patate",
+          "quantita": 180,
+          "unita": "g"
+        },
+        {
+          "nome": "cipolla",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 6,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_051",
+      "nome": "Insalata greca con cetrioli, olive, feta e pane pita integrale",
+      "categoria": "cena",
+      "tempo_preparazione_min": 10,
+      "porzioni": 1,
+      "kcal": 485,
+      "macro": {
+        "proteine_g": 18.0,
+        "carboidrati_g": 45.0,
+        "grassi_g": 25.5
+      },
+      "allergeni": [
+        "latte",
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "feta",
+          "quantita": 80,
+          "unita": "g"
+        },
+        {
+          "nome": "cetrioli",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "pomodori ramati",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "olive nere",
+          "quantita": 25,
+          "unita": "g"
+        },
+        {
+          "nome": "pane integrale",
+          "quantita": 65,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_052",
+      "nome": "Arista di maiale magra con peperoni arrosto e gallette di riso",
+      "categoria": "cena",
+      "tempo_preparazione_min": 25,
+      "porzioni": 1,
+      "kcal": 460,
+      "macro": {
+        "proteine_g": 37.0,
+        "carboidrati_g": 36.0,
+        "grassi_g": 18.0
+      },
+      "allergeni": [],
+      "ingredienti": [
+        {
+          "nome": "arista di maiale",
+          "quantita": 150,
+          "unita": "g"
+        },
+        {
+          "nome": "peperoni",
+          "quantita": 180,
+          "unita": "g"
+        },
+        {
+          "nome": "gallette di riso",
+          "quantita": 35,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_053",
+      "nome": "Tempeh glassato alla salsa di soia con zucchine e riso basmati",
+      "categoria": "cena",
+      "tempo_preparazione_min": 20,
+      "porzioni": 1,
+      "kcal": 510,
+      "macro": {
+        "proteine_g": 26.0,
+        "carboidrati_g": 56.0,
+        "grassi_g": 19.5
+      },
+      "allergeni": [
+        "soia",
+        "sesamo"
+      ],
+      "ingredienti": [
+        {
+          "nome": "tempeh",
+          "quantita": 110,
+          "unita": "g"
+        },
+        {
+          "nome": "riso basmati",
+          "quantita": 60,
+          "unita": "g"
+        },
+        {
+          "nome": "zucchine",
+          "quantita": 160,
+          "unita": "g"
+        },
+        {
+          "nome": "salsa di soia",
+          "quantita": 15,
+          "unita": "ml"
+        },
+        {
+          "nome": "semi di sesamo",
+          "quantita": 8,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 8,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_054",
+      "nome": "Uova in purgatorio con salsa di pomodoro e pane integrale",
+      "categoria": "cena",
+      "tempo_preparazione_min": 15,
+      "porzioni": 1,
+      "kcal": 435,
+      "macro": {
+        "proteine_g": 21.0,
+        "carboidrati_g": 42.0,
+        "grassi_g": 20.0
+      },
+      "allergeni": [
+        "uova",
+        "glutine"
+      ],
+      "ingredienti": [
+        {
+          "nome": "uova",
+          "quantita": 120,
+          "unita": "g"
+        },
+        {
+          "nome": "passata di pomodoro",
+          "quantita": 200,
+          "unita": "g"
+        },
+        {
+          "nome": "pane integrale",
+          "quantita": 65,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    },
+    {
+      "id": "rec_055",
+      "nome": "Spiedini di gamberi e calamari alla griglia con insalata e patate",
+      "categoria": "cena",
+      "tempo_preparazione_min": 20,
+      "porzioni": 1,
+      "kcal": 445,
+      "macro": {
+        "proteine_g": 34.0,
+        "carboidrati_g": 41.0,
+        "grassi_g": 15.5
+      },
+      "allergeni": [
+        "crostacei",
+        "molluschi"
+      ],
+      "ingredienti": [
+        {
+          "nome": "gamberetti sgusciati",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "calamari puliti",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "patate",
+          "quantita": 180,
+          "unita": "g"
+        },
+        {
+          "nome": "lattuga",
+          "quantita": 100,
+          "unita": "g"
+        },
+        {
+          "nome": "olio extravergine di oliva",
+          "quantita": 10,
+          "unita": "g"
+        }
+      ]
+    }
+  ]
+}

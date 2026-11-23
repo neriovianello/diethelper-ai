@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from users_service import router as users_router
 
 app = FastAPI(title="DietHelper AI Backend")
 
@@ -20,3 +21,6 @@ def get_dispensa():
         {"id": 1, "nome": "Latte Intero", "quantita": 1000, "unita": "ml", "scadenza": "2026-11-25"},
         {"id": 2, "nome": "Petto di Pollo", "quantita": 500, "unita": "g", "scadenza": "2026-11-22"},
     ]
+
+# Rotte Membro 2: Profilo Famiglia & Calcolo TDEE
+app.include_router(users_router)
