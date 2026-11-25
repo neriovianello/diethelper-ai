@@ -5,7 +5,7 @@ from database import Base
 class User(Base):
     __tablename__ = "users"
 
-    id = Column(Integer, primary_key = true, index = true)
+    id = Column(Integer, primary_key = True, index = True)
     nome = Column (String(100), nullable = False)
     sesso = Column (String(1), nullable = False)
     peso_kg = Column (Float, nullable = False)
@@ -20,4 +20,22 @@ class User(Base):
     grassi_g = Column (Float, nullable = False)
     allergeni = Column (JSON, nullable = False)
 
-    
+class InventoryItem(Base):
+    __tablename__ = "inventory_items"
+
+    id = Column(Integer, primary_key = True, index = True)
+    nome = Column(String (150), nullable = False)
+    quantita = Column (Float, nullable = False)
+    unita = Column (String(20), nullable =False)
+    scadenza_sigillata = Column(Date, nullable= False)
+    scadenza_effettiva = Column (Date, nullable = False)
+    pao_giorni = Column (Integer, default = 5, nullable=False)
+    aperta = Column (Boolean, default = False, nullable = False)
+    opened_date = Column (Date, nullable = True)
+    version = Column (Integer , default = 1, nullable = False)
+
+    def calcola_scadenza_effettiva(self) -> date:
+        if not self.aperta or self.opened_date is None:
+            return self.scadenza_sigillata
+        scadenza_pao = self.opened_date +timedelta(days= self.pao_giorni)
+        return min(self.scadenza_sigillata, scadenza_pao)
