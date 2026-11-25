@@ -39,3 +39,27 @@ class InventoryItem(Base):
             return self.scadenza_sigillata
         scadenza_pao = self.opened_date +timedelta(days= self.pao_giorni)
         return min(self.scadenza_sigillata, scadenza_pao)
+
+class WasteLog (Base):
+    __tablename__ = "waste_logs"
+
+    id = Column(Integer, primary_key = True, index = True)
+    nome = Column (String(150), nullable = False)
+    quantita = Column (Float, nullable = False)
+    unita = Column (String(20), nullable = False)
+    scadenza_effettiva = Column (Date, nullable = False)
+    data_spreco = Column (Date,default = date.today, nullable = False)   
+    motivo= Column (String(150), default = "Alimento scaduto/ Spreco segnalato", nullable = False)
+
+class Recipe(Base):
+    __tablename__ = "recipes"
+
+    id = Column(Integer, primary_key = True, index= True)
+    titolo = Column (String(200), nullable = False)
+    categoria = Column(String (50), nullable = False)
+    calorie = Column (Float, nullable= False)
+    proteine_g = Column (Float, nullable = False)
+    carboidrati_g = Column (Float, nullable = False)
+    grassi_g = Column (Float, nullable = False)
+    ingredienti = Column (JSON, default = list, nullable = False)
+    allergeni = Column (JSON, default = list, nullable = False)   
