@@ -1,7 +1,11 @@
 from enum import Enum
 from typing import Dict, List, Optional
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.orm import Session
+
+from database import SessionLocal, get_db
+from models import User
 
 router = APIRouter(prefix="/utenti", tags=["Utenti & Profilo Famiglia"])
 
@@ -23,7 +27,6 @@ ALLERGENI_VALIDI = {
     "molluschi",
 }
 
-# Alias comuni che potrebbero arrivare dalle checkbox del Frontend Flutter
 ALIAS_ALLERGENI: Dict[str, str] = {
     "lattosio": "latte",
     "latticini": "latte",
@@ -74,12 +77,8 @@ class UtenteCreate(BaseModel):
         default=None,
         ge=1.0,
         le=2.5,
-        description="Opzionale: se fornito, sovrascrive il PAL associato a livello_attivita",
     )
-    allergeni: List[str] = Field(
-        default_factory=list,
-        examples=[["glutine", "lattosio"]],
-    )
+    allergeni: List[str] = Field(default_factory=list, examples=[["glutine", "lattosio"]])
 
     @field_validator("sesso", mode="before")
     @classmethod
@@ -139,13 +138,28 @@ class UtenteResponse(BaseModel):
     allergeni: List[str]
 
 
-def calcola_bmr_harris_benedict(
-    sesso: SessoEnum,
-    peso_kg: float,
-    altezza_cm: float,
-    eta: int,
-) -> float:
-    """Calcola il Metabolismo Basale (BMR) con l'equazione di Harris-Benedict rivista."""
+def _user_to_response(user_db: User) -> UtenteResponse:
+    return UtenteResponse(
+        id=user_db.id,
+        nome=user_db.nome,
+        sesso=SessoEnum(user_db.sesso),
+        peso_kg=user_db.peso_kg,
+        altezza_cm=user_db.altezza_cm,
+        eta=user_db.eta,
+        livello_attivita=LivelloAttivitaEnum(user_db.livello_attivita),
+        pal=user_db.pal,
+        bmr_kcal=user_db.bmr_kcal,
+        tdee_kcal=user_db.tdee_kcal,
+        macro_giornalieri=MacroTarget(
+            proteine_g=user_db.proteine_g,
+            carboidrati_g=user_db.carboidrati_g,
+            grassi_g=user_db.grassi_g,
+        ),
+        allergeni=user_db.allergeni or [],
+    )
+
+
+def calcola_bmr_harris_benedict(sesso: SessoEnum, peso_kg: float, altezza_cm: float, eta: int) -> float:
     if sesso == SessoEnum.M:
         bmr = 88.362 + (13.397 * peso_kg) + (4.799 * altezza_cm) - (5.677 * eta)
     else:
@@ -161,10 +175,6 @@ def calcola_tdee_e_macro(
     livello_attivita: LivelloAttivitaEnum,
     pal_personalizzato: Optional[float] = None,
 ) -> tuple[float, float, float, MacroTarget]:
-    """
-    Calcola PAL, BMR, TDEE (= BMR * PAL) e la ripartizione giornaliera dei macronutrienti
-    (50% carboidrati, 20% proteine, 30% grassi).
-    """
     bmr = calcola_bmr_harris_benedict(sesso, peso_kg, altezza_cm, eta)
     pal = pal_personalizzato if pal_personalizzato is not None else PAL_MULTIPLIERS[livello_attivita]
     tdee = round(bmr * pal, 2)
@@ -177,33 +187,41 @@ def calcola_tdee_e_macro(
     return pal, bmr, tdee, macro
 
 
-# Store in memoria (in Fase 2 verrà collegato alla tabella SQLAlchemy Users)
-_utenti_db: List[UtenteResponse] = []
-_next_user_id: int = 1
-
-
 # Funzioni di utilità pronte per il futuro solutore OR-Tools (backend/solver.py)
-def get_allergeni_famiglia() -> List[str]:
-    """Restituisce l'unione di tutti gli allergeni dei membri della famiglia registrati."""
-    allergeni_totali = set()
-    for u in _utenti_db:
-        allergeni_totali.update(u.allergeni)
-    return sorted(allergeni_totali)
+def get_allergeni_famiglia(db: Optional[Session] = None) -> List[str]:
+    """Restituisce l'unione di tutti gli allergeni dei membri della famiglia salvati su PostgreSQL."""
+    chiudi_sessione = False
+    if db is None:
+        db = SessionLocal()
+        chiudi_sessione = True
+    try:
+        utenti = db.query(User).all()
+        allergeni_totali = set()
+        for u in utenti:
+            if u.allergeni:
+                allergeni_totali.update(u.allergeni)
+        return sorted(allergeni_totali)
+    finally:
+        if chiudi_sessione:
+            db.close()
 
 
-def get_utenti_registrati() -> List[UtenteResponse]:
-    """Restituisce la lista completa dei profili salvati."""
-    return _utenti_db
+def get_utenti_registrati(db: Optional[Session] = None) -> List[UtenteResponse]:
+    """Restituisce la lista completa dei profili salvati su PostgreSQL."""
+    chiudi_sessione = False
+    if db is None:
+        db = SessionLocal()
+        chiudi_sessione = True
+    try:
+        utenti = db.query(User).order_by(User.id.asc()).all()
+        return [_user_to_response(u) for u in utenti]
+    finally:
+        if chiudi_sessione:
+            db.close()
 
 
 @router.post("", response_model=UtenteResponse, status_code=status.HTTP_201_CREATED)
-def crea_utente(payload: UtenteCreate):
-    """
-    Registra un membro della famiglia, calcola il fabbisogno calorico giornaliero
-    (TDEE = BMR Harris-Benedict * PAL) e salva gli allergeni associati.
-    """
-    global _next_user_id
-
+def crea_utente(payload: UtenteCreate, db: Session = Depends(get_db)):
     pal, bmr, tdee, macro = calcola_tdee_e_macro(
         sesso=payload.sesso,
         peso_kg=payload.peso_kg,
@@ -213,40 +231,42 @@ def crea_utente(payload: UtenteCreate):
         pal_personalizzato=payload.pal_personalizzato,
     )
 
-    nuovo_utente = UtenteResponse(
-        id=_next_user_id,
+    nuovo_utente = User(
         nome=payload.nome,
-        sesso=payload.sesso,
+        sesso=payload.sesso.value,
         peso_kg=payload.peso_kg,
         altezza_cm=payload.altezza_cm,
         eta=payload.eta,
-        livello_attivita=payload.livello_attivita,
+        livello_attivita=payload.livello_attivita.value,
         pal=pal,
         bmr_kcal=bmr,
         tdee_kcal=tdee,
-        macro_giornalieri=macro,
+        proteine_g=macro.proteine_g,
+        carboidrati_g=macro.carboidrati_g,
+        grassi_g=macro.grassi_g,
         allergeni=payload.allergeni,
     )
 
-    _utenti_db.append(nuovo_utente)
-    _next_user_id += 1
-    return nuovo_utente
+    db.add(nuovo_utente)
+    db.commit()
+    db.refresh(nuovo_utente)
+    return _user_to_response(nuovo_utente)
 
 
 @router.get("", response_model=List[UtenteResponse])
-def lista_utenti():
-    """Restituisce tutti i membri della famiglia registrati."""
-    return _utenti_db
+def lista_utenti(db: Session = Depends(get_db)):
+    utenti = db.query(User).order_by(User.id.asc()).all()
+    return [_user_to_response(u) for u in utenti]
 
 
 @router.delete("/{utente_id}", status_code=status.HTTP_204_NO_CONTENT)
-def elimina_utente(utente_id: int):
-    """Rimuove un membro della famiglia per ID."""
-    for idx, utente in enumerate(_utenti_db):
-        if utente.id == utente_id:
-            _utenti_db.pop(idx)
-            return
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail=f"Utente con id={utente_id} non trovato",
-    )
+def elimina_utente(utente_id: int, db: Session = Depends(get_db)):
+    utente = db.query(User).filter(User.id == utente_id).first()
+    if not utente:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Utente con id={utente_id} non trovato",
+        )
+    db.delete(utente)
+    db.commit()
+    return
