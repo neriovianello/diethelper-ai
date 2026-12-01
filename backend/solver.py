@@ -1,0 +1,714 @@
+import json
+import math
+import time
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+from ortools.sat.python import cp_model
+
+# Alias allergeni allineati a users_service.py e seed_recipes.json
+ALIAS_ALLERGENI: Dict[str, str] = {
+    "lattosio": "latte",
+    "latticini": "latte",
+    "noci": "frutta_a_guscio",
+    "mandorle": "frutta_a_guscio",
+    "nocciole": "frutta_a_guscio",
+    "frutta_secca": "frutta_a_guscio",
+    "solfiti": "anidride_solforosa",
+    "gamberi": "crostacei",
+    "frumento": "glutine",
+    "grano": "glutine",
+}
+
+# Normalizzazione nomi tra dispensa (es. "Latte Intero", "Petto di Pollo") e seed_recipes.json
+ALIAS_INGREDIENTI: Dict[str, str] = {
+    "latte intero": "latte parzialmente scremato",
+    "latte": "latte parzialmente scremato",
+    "pollo": "petto di pollo",
+    "tacchino": "fesa di tacchino",
+    "manzo": "controfiletto di manzo",
+    "salmone": "filetto di salmone",
+    "merluzzo": "filetto di merluzzo",
+    "orata": "filetto di orata",
+    "sgombro": "filetto di sgombro",
+    "tonno": "tonno al naturale",
+    "olio evo": "olio extravergine di oliva",
+    "olio d'oliva": "olio extravergine di oliva",
+    "olio": "olio extravergine di oliva",
+    "pasta": "pasta integrale",
+    "spaghetti": "spaghetti integrali",
+    "penne": "penne integrali",
+    "fusilli": "fusilli integrali",
+    "riso": "riso basmati",
+    "avena": "fiocchi di avena",
+    "yogurt greco": "yogurt greco 0%",
+    "yogurt di soia": "yogurt di soia al naturale",
+    "ricotta": "ricotta vaccina",
+    "mozzarella": "mozzarella vaccina",
+    "parmigiano": "parmigiano reggiano",
+    "grana": "grana padano",
+    "pecorino": "pecorino romano",
+    "ceci": "ceci cotti",
+    "lenticchie": "lenticchie cotte",
+    "fagioli": "fagioli cannellini cotti",
+    "fagioli neri": "fagioli neri cotti",
+    "fagioli cannellini": "fagioli cannellini cotti",
+    "tofu": "tofu al naturale",
+    "spinaci": "spinaci freschi",
+    "pomodori": "pomodori ramati",
+    "gamberetti": "gamberetti sgusciati",
+    "calamari": "calamari puliti",
+    "seppie": "seppie pulite",
+    "albume": "albume d'uovo",
+    "albumi": "albume d'uovo",
+    "uovo": "uova",
+    "cacao": "cacao amaro in polvere",
+    "cacao amaro": "cacao amaro in polvere",
+    "curry": "curry in polvere",
+    "pane": "pane integrale",
+    "pita integrale": "pane integrale",
+    "limone": "succo di limone",
+    "marmellata": "confettura di fragole",
+    "muesli": "muesli con avena e nocciole",
+    "edamame": "edamame sgusciati",
+    "vongole": "vongole con guscio",
+    "broccoletti": "broccoli",
+}
+
+# Formati commerciali minimi al supermercato: (quantita_confezione, unita)
+CONFEZIONI_MINIME_COMMERCIALI: Dict[str, Tuple[float, str]] = {
+    "pasta integrale": (500, "g"),
+    "spaghetti integrali": (500, "g"),
+    "penne integrali": (500, "g"),
+    "fusilli integrali": (500, "g"),
+    "rigatoni di semola": (500, "g"),
+    "pasta corta di semola": (500, "g"),
+    "spaghetti di semola": (500, "g"),
+    "pasta di mais senza glutine": (400, "g"),
+    "gnocchi di patate": (500, "g"),
+    "riso basmati": (500, "g"),
+    "riso carnaroli": (500, "g"),
+    "riso integrale": (500, "g"),
+    "riso venere": (500, "g"),
+    "farro perlato": (500, "g"),
+    "orzo perlato": (500, "g"),
+    "quinoa": (400, "g"),
+    "cous cous": (500, "g"),
+    "fiocchi di avena": (500, "g"),
+    "fiocchi di mais": (375, "g"),
+    "muesli con avena e nocciole": (375, "g"),
+    "farina di riso": (500, "g"),
+    "farina di grano saraceno": (500, "g"),
+    "farina di mais per polenta": (500, "g"),
+    "pangrattato": (250, "g"),
+    "pane integrale": (400, "g"),
+    "pane di segale": (400, "g"),
+    "pane senza glutine": (300, "g"),
+    "piadina integrale": (300, "g"),
+    "fette biscottate integrali": (300, "g"),
+    "gallette di riso": (130, "g"),
+    "gallette di mais": (130, "g"),
+    "uova": (360, "g"),  # confezione minima da 6 uova (~60g cad.)
+    "albume d'uovo": (500, "g"),
+    "latte parzialmente scremato": (1000, "ml"),
+    "bevanda di soia": (1000, "ml"),
+    "bevanda al cocco": (1000, "ml"),
+    "yogurt greco 0%": (170, "g"),
+    "yogurt di soia al naturale": (250, "g"),
+    "ricotta vaccina": (250, "g"),
+    "mozzarella vaccina": (125, "g"),
+    "parmigiano reggiano": (100, "g"),
+    "grana padano": (100, "g"),
+    "pecorino romano": (100, "g"),
+    "feta": (150, "g"),
+    "petto di pollo": (300, "g"),
+    "fesa di tacchino": (300, "g"),
+    "controfiletto di manzo": (250, "g"),
+    "manzo magro": (300, "g"),
+    "arista di maiale": (300, "g"),
+    "bresaola": (90, "g"),
+    "prosciutto cotto magro": (100, "g"),
+    "filetto di salmone": (250, "g"),
+    "salmone affumicato": (100, "g"),
+    "filetto di merluzzo": (300, "g"),
+    "filetto di orata": (300, "g"),
+    "filetto di sgombro": (250, "g"),
+    "tonno al naturale": (80, "g"),
+    "tonno sott'olio sgocciolato": (80, "g"),
+    "gamberetti sgusciati": (250, "g"),
+    "calamari puliti": (300, "g"),
+    "seppie pulite": (300, "g"),
+    "vongole con guscio": (500, "g"),
+    "ceci cotti": (240, "g"),
+    "lenticchie cotte": (240, "g"),
+    "lenticchie rosse decorticate": (400, "g"),
+    "fagioli neri cotti": (240, "g"),
+    "fagioli cannellini cotti": (240, "g"),
+    "tofu al naturale": (200, "g"),
+    "tempeh": (200, "g"),
+    "edamame sgusciati": (300, "g"),
+    "passata di pomodoro": (700, "g"),
+    "pomodori pelati": (400, "g"),
+    "olio extravergine di oliva": (750, "g"),
+    "olio di sesamo": (250, "g"),
+    "salsa di soia": (150, "ml"),
+    "miele": (250, "g"),
+    "confettura di fragole": (250, "g"),
+    "burro di arachidi": (250, "g"),
+    "crema spalmabile alle nocciole": (200, "g"),
+    "tahina": (200, "g"),
+    "sciroppo d'acero": (250, "g"),
+    "cacao amaro in polvere": (75, "g"),
+    "curry in polvere": (40, "g"),
+    "mandorle": (100, "g"),
+    "noci": (100, "g"),
+    "pinoli": (50, "g"),
+    "semi di zucca": (100, "g"),
+    "semi di chia": (150, "g"),
+    "semi di lino": (150, "g"),
+    "semi di sesamo": (100, "g"),
+    "olive nere": (150, "g"),
+    "capperi": (90, "g"),
+    "patate": (1000, "g"),
+    "carote": (500, "g"),
+    "zucchine": (500, "g"),
+    "pomodorini": (300, "g"),
+    "pomodori ramati": (500, "g"),
+    "broccoli": (400, "g"),
+    "spinaci freschi": (250, "g"),
+    "lattuga": (200, "g"),
+    "rucola": (100, "g"),
+    "peperoni": (400, "g"),
+    "melanzane": (400, "g"),
+    "finocchi": (400, "g"),
+    "asparagi": (350, "g"),
+    "fagiolini": (400, "g"),
+    "funghi champignon": (300, "g"),
+    "piselli": (300, "g"),
+    "zucca": (500, "g"),
+    "cavolo nero": (300, "g"),
+    "sedano": (300, "g"),
+    "cipolla": (500, "g"),
+    "cetrioli": (300, "g"),
+    "mais dolce": (150, "g"),
+    "basilico": (30, "g"),
+    "prezzemolo": (30, "g"),
+    "banana": (500, "g"),
+    "mela": (500, "g"),
+    "arancia": (500, "g"),
+    "kiwi": (300, "g"),
+    "fragole": (250, "g"),
+    "frutti di bosco": (125, "g"),
+    "avocado": (200, "g"),
+    "mango": (300, "g"),
+    "succo di limone": (200, "ml"),
+}
+
+GIORNI_SETTIMANA = [
+    "Lunedì",
+    "Martedì",
+    "Mercoledì",
+    "Giovedì",
+    "Venerdì",
+    "Sabato",
+    "Domenica",
+]
+CATEGORIE_PASTO = ["colazione", "pranzo", "cena"]
+
+
+def normalizza_nome_ingrediente(nome: str) -> str:
+    clean = nome.strip().lower()
+    return ALIAS_INGREDIENTI.get(clean, clean)
+
+
+def normalizza_allergeni(allergeni: Optional[List[str]]) -> Set[str]:
+    if not allergeni:
+        return set()
+    risultato = set()
+    for a in allergeni:
+        clean = a.strip().lower().replace(" ", "_")
+        risultato.add(ALIAS_ALLERGENI.get(clean, clean))
+    return risultato
+
+
+def parse_data_scadenza(valore: Any) -> Optional[date]:
+    if valore is None:
+        return None
+    if isinstance(valore, datetime):
+        return valore.date()
+    if isinstance(valore, date):
+        return valore
+    if isinstance(valore, str) and valore.strip():
+        try:
+            return date.fromisoformat(valore.strip()[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def converti_unita(quantita: float, unita_da: str, unita_a: str) -> float:
+    u_da = unita_da.strip().lower()
+    u_a = unita_a.strip().lower()
+    if u_da == u_a:
+        return quantita
+    if u_da == "kg" and u_a == "g":
+        return quantita * 1000.0
+    if u_da == "g" and u_a == "kg":
+        return quantita / 1000.0
+    if u_da == "l" and u_a == "ml":
+        return quantita * 1000.0
+    if u_da == "ml" and u_a == "l":
+        return quantita / 1000.0
+    return quantita
+
+
+def _estrai_campo(item: Any, chiave: str, default: Any = None) -> Any:
+    if isinstance(item, dict):
+        return item.get(chiave, default)
+    return getattr(item, chiave, default)
+
+
+def carica_ricette_certificate(percorso_json: Optional[str] = None) -> List[Dict[str, Any]]:
+    path = Path(percorso_json) if percorso_json else Path(__file__).resolve().parent / "seed_recipes.json"
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    return data["ricette"] if isinstance(data, dict) and "ricette" in data else data
+
+
+def prepara_dispensa(
+    dispensa_grezza: Optional[List[Any]],
+    data_riferimento: date,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Aggrega gli ingredienti disponibili in dispensa (escludendo quelli già scaduti)
+    e assegna un peso di urgenza inversamente proporzionale ai giorni alla scadenza.
+    """
+    stock: Dict[str, Dict[str, Any]] = {}
+    if not dispensa_grezza:
+        return stock
+
+    for item in dispensa_grezza:
+        nome_raw = _estrai_campo(item, "nome", "")
+        if not nome_raw:
+            continue
+        nome_norm = normalizza_nome_ingrediente(str(nome_raw))
+        qta = float(_estrai_campo(item, "quantita", 0) or 0)
+        unita = str(_estrai_campo(item, "unita", "g") or "g").strip().lower()
+
+        if qta <= 0:
+            continue
+
+        if unita == "kg":
+            qta *= 1000.0
+            unita = "g"
+        elif unita == "l":
+            qta *= 1000.0
+            unita = "ml"
+
+        scadenza = parse_data_scadenza(_estrai_campo(item, "scadenza"))
+        if scadenza is not None:
+            giorni_residui = (scadenza - data_riferimento).days
+            if giorni_residui < 0:
+                continue  # Scarta alimenti già scaduti
+        else:
+            giorni_residui = 30
+
+        # Peso scadenza anti-spreco:
+        # 0-2 gg -> 10 | 3-5 gg -> 7 | 6-10 gg -> 4 | >10 gg -> 2
+        if giorni_residui <= 2:
+            urgenza = 10
+        elif giorni_residui <= 5:
+            urgenza = 7
+        elif giorni_residui <= 10:
+            urgenza = 4
+        else:
+            urgenza = 2
+
+        if nome_norm not in stock:
+            stock[nome_norm] = {
+                "quantita": qta,
+                "unita": unita,
+                "giorni_min_scadenza": giorni_residui,
+                "urgenza": urgenza,
+            }
+        else:
+            stock[nome_norm]["quantita"] += converti_unita(qta, unita, stock[nome_norm]["unita"])
+            stock[nome_norm]["giorni_min_scadenza"] = min(
+                stock[nome_norm]["giorni_min_scadenza"], giorni_residui
+            )
+            stock[nome_norm]["urgenza"] = max(stock[nome_norm]["urgenza"], urgenza)
+
+    return stock
+
+
+def calcola_punteggio_dispensa_ricetta(
+    ricetta: Dict[str, Any],
+    stock_dispensa: Dict[str, Dict[str, Any]],
+) -> int:
+    """Premia le ricette che consumano alimenti presenti in dispensa vicini alla scadenza."""
+    if not stock_dispensa:
+        return 0
+
+    score = 0
+    for ing in ricetta.get("ingredienti", []):
+        nome_norm = normalizza_nome_ingrediente(ing["nome"])
+        if nome_norm == "acqua":
+            continue
+        if nome_norm in stock_dispensa:
+            info = stock_dispensa[nome_norm]
+            qta_disp = info["quantita"]
+            qta_richiesta = float(ing.get("quantita", 0))
+            if qta_disp > 0 and qta_richiesta > 0:
+                rapporto_copertura = min(1.0, qta_disp / qta_richiesta)
+                score += int(round(info["urgenza"] * 10 * rapporto_copertura))
+    return score
+
+
+def _risolvi_modello_cpsat(
+    ricette_per_cat: Dict[str, List[Dict[str, Any]]],
+    punteggi_dispensa: Dict[str, int],
+    target_kcal: int,
+    tolleranza_kcal_pct: Optional[float],
+    max_ripetizioni_settimana: int,
+    min_pasti_con_dispensa: int,
+    timeout_sec: float = 0.25,
+) -> Optional[Dict[int, Dict[str, Dict[str, Any]]]]:
+    """
+    Costruisce e risolve il modello CP-SAT su 21 pasti (7 giorni x 3 pasti).
+    Restituisce None se il modello risulta INFEASIBLE con i vincoli correnti.
+    """
+    model = cp_model.CpModel()
+
+    x: Dict[Tuple[int, str, int], cp_model.IntVar] = {}
+    for d in range(7):
+        for cat in CATEGORIE_PASTO:
+            for idx in range(len(ricette_per_cat[cat])):
+                x[(d, cat, idx)] = model.NewBoolVar(f"x_d{d}_{cat}_{idx}")
+
+    # 1. Esattamente 1 colazione, 1 pranzo e 1 cena al giorno (21 pasti totali)
+    for d in range(7):
+        for cat in CATEGORIE_PASTO:
+            model.Add(
+                sum(x[(d, cat, idx)] for idx in range(len(ricette_per_cat[cat]))) == 1
+            )
+
+    # 2. Varietà settimanale: limite ripetizioni ed evitamento giorni consecutivi
+    for cat in CATEGORIE_PASTO:
+        num_rec = len(ricette_per_cat[cat])
+        eff_max_rep = max(max_ripetizioni_settimana, math.ceil(7 / max(1, num_rec)))
+        for idx in range(num_rec):
+            model.Add(sum(x[(d, cat, idx)] for d in range(7)) <= eff_max_rep)
+            if num_rec >= 2:
+                for d in range(6):
+                    model.Add(x[(d, cat, idx)] + x[(d + 1, cat, idx)] <= 1)
+
+    # 3. Utilizzo minimo della dispensa (attivo solo in modalità strict)
+    if min_pasti_con_dispensa > 0:
+        pasti_con_dispensa = [
+            x[(d, cat, idx)]
+            for d in range(7)
+            for cat in CATEGORIE_PASTO
+            for idx, rec in enumerate(ricette_per_cat[cat])
+            if punteggi_dispensa.get(rec["id"], 0) > 0
+        ]
+        model.Add(sum(pasti_con_dispensa) >= min_pasti_con_dispensa)
+
+    # 4. Vincoli calorici e scostamento giornaliero
+    deviazioni_giornaliere: List[cp_model.IntVar] = []
+    min_kcal = int(round(target_kcal * (1.0 - tolleranza_kcal_pct))) if tolleranza_kcal_pct is not None else 0
+    max_kcal = int(round(target_kcal * (1.0 + tolleranza_kcal_pct))) if tolleranza_kcal_pct is not None else 20000
+
+    for d in range(7):
+        kcal_giorno = sum(
+            int(round(rec["kcal"])) * x[(d, cat, idx)]
+            for cat in CATEGORIE_PASTO
+            for idx, rec in enumerate(ricette_per_cat[cat])
+        )
+
+        if tolleranza_kcal_pct is not None:
+            model.Add(kcal_giorno >= min_kcal)
+            model.Add(kcal_giorno <= max_kcal)
+
+        dev = model.NewIntVar(0, 10000, f"dev_kcal_d{d}")
+        model.Add(dev >= kcal_giorno - target_kcal)
+        model.Add(dev >= target_kcal - kcal_giorno)
+        deviazioni_giornaliere.append(dev)
+
+    # Obiettivo: minimizza scostamento calorico + massimizza utilizzo dispensa in scadenza
+    tot_dev_kcal = sum(deviazioni_giornaliere)
+    tot_bonus_dispensa = sum(
+        punteggi_dispensa.get(rec["id"], 0) * x[(d, cat, idx)]
+        for d in range(7)
+        for cat in CATEGORIE_PASTO
+        for idx, rec in enumerate(ricette_per_cat[cat])
+    )
+    model.Minimize(10 * tot_dev_kcal - 3 * tot_bonus_dispensa)
+
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = timeout_sec
+    solver.parameters.num_search_workers = 4
+
+    status = solver.Solve(model)
+    if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return None
+
+    piano: Dict[int, Dict[str, Dict[str, Any]]] = {}
+    for d in range(7):
+        piano[d] = {}
+        for cat in CATEGORIE_PASTO:
+            for idx, rec in enumerate(ricette_per_cat[cat]):
+                if solver.value(x[(d, cat, idx)]) == 1:
+                    piano[d][cat] = rec
+                    break
+    return piano
+
+
+def calcola_lista_spesa_differenziale(
+    piano_settimanale: List[Dict[str, Any]],
+    dispensa: Optional[List[Any]] = None,
+    num_persone: int = 1,
+    data_riferimento: Optional[date] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Calcola la Lista della Spesa Differenziale:
+    - Aggrega tutti gli ingredienti richiesti dai 21 pasti (moltiplicati per num_persone).
+    - Sottrae gli ingredienti non scaduti già presenti in dispensa.
+    - Arrotonda per eccesso alle confezioni commerciali minime.
+    """
+    ref_date = data_riferimento or date.today()
+    stock_dispensa = prepara_dispensa(dispensa, ref_date)
+
+    fabbisogno: Dict[str, Dict[str, Any]] = {}
+    for giorno in piano_settimanale:
+        pasti = giorno.get("pasti", {})
+        for cat in CATEGORIE_PASTO:
+            ricetta = pasti.get(cat)
+            if not ricetta:
+                continue
+            for ing in ricetta.get("ingredienti", []):
+                nome_norm = normalizza_nome_ingrediente(ing["nome"])
+                if nome_norm == "acqua":
+                    continue
+                qta = float(ing.get("quantita", 0)) * max(1, num_persone)
+                unita = str(ing.get("unita", "g")).strip().lower()
+
+                if nome_norm not in fabbisogno:
+                    fabbisogno[nome_norm] = {"quantita": qta, "unita": unita}
+                else:
+                    fabbisogno[nome_norm]["quantita"] += converti_unita(
+                        qta, unita, fabbisogno[nome_norm]["unita"]
+                    )
+
+    lista_spesa: List[Dict[str, Any]] = []
+    for nome_ing in sorted(fabbisogno.keys()):
+        req_qta = fabbisogno[nome_ing]["quantita"]
+        req_unita = fabbisogno[nome_ing]["unita"]
+
+        disp_qta = 0.0
+        if nome_ing in stock_dispensa:
+            disp_info = stock_dispensa[nome_ing]
+            disp_qta = converti_unita(disp_info["quantita"], disp_info["unita"], req_unita)
+
+        mancante_netto = max(0.0, req_qta - disp_qta)
+        if mancante_netto <= 1e-6:
+            continue
+
+        formato_conf, unita_conf = CONFEZIONI_MINIME_COMMERCIALI.get(
+            nome_ing,
+            (100.0, "g") if req_unita == "g" else (250.0, "ml") if req_unita == "ml" else (1.0, req_unita),
+        )
+        mancante_in_unita_conf = converti_unita(mancante_netto, req_unita, unita_conf)
+        num_confezioni = max(1, math.ceil(mancante_in_unita_conf / formato_conf))
+        qta_commerciale = round(num_confezioni * formato_conf, 1)
+
+        lista_spesa.append(
+            {
+                "ingrediente": nome_ing,
+                "quantita_necessaria": round(req_qta, 1),
+                "quantita_in_dispensa": round(min(req_qta, disp_qta), 1),
+                "quantita_netta_mancante": round(mancante_netto, 1),
+                "unita": unita_conf,
+                "formato_confezione_minima": formato_conf,
+                "numero_confezioni": num_confezioni,
+                "quantita_da_acquistare": qta_commerciale,
+            }
+        )
+
+    return lista_spesa
+
+
+def genera_piano_settimanale(
+    target_kcal_giornaliero: float = 1500.0,
+    allergeni_famiglia: Optional[List[str]] = None,
+    dispensa: Optional[List[Any]] = None,
+    num_persone: int = 1,
+    ricette_custom: Optional[List[Dict[str, Any]]] = None,
+    data_riferimento: Optional[date] = None,
+) -> Dict[str, Any]:
+    """
+    Genera il piano settimanale (7 giorni x 3 pasti = 21 pasti) tramite Google OR-Tools
+    e la Lista della Spesa Differenziale.
+    """
+    t_start = time.perf_counter()
+    ref_date = data_riferimento or date.today()
+    target_kcal = int(round(target_kcal_giornaliero))
+
+    # (1) Scarta a monte le ricette con allergeni della famiglia
+    allergeni_set = normalizza_allergeni(allergeni_famiglia)
+    tutte_ricette = ricette_custom if ricette_custom is not None else carica_ricette_certificate()
+
+    ricette_sicure = [
+        r for r in tutte_ricette
+        if not (normalizza_allergeni(r.get("allergeni", [])) & allergeni_set)
+    ]
+
+    ricette_per_cat: Dict[str, List[Dict[str, Any]]] = {
+        cat: [r for r in ricette_sicure if r.get("categoria") == cat]
+        for cat in CATEGORIE_PASTO
+    }
+
+    for cat in CATEGORIE_PASTO:
+        if not ricette_per_cat[cat]:
+            raise ValueError(
+                f"Nessuna ricetta sicura disponibile per '{cat}' con gli allergeni: {sorted(allergeni_set)}"
+            )
+
+    # (2) Analisi dispensa e priorità scadenze
+    stock_dispensa = prepara_dispensa(dispensa, ref_date)
+    punteggi_dispensa = {
+        r["id"]: calcola_punteggio_dispensa_ricetta(r, stock_dispensa)
+        for r in ricette_sicure
+    }
+    ricette_con_dispensa = sum(1 for v in punteggi_dispensa.values() if v > 0)
+
+    # (3) Risoluzione a cascata con Constraint Relaxation (zero crash)
+    modalita_risoluzione = "strict"
+    piano_grezzo = None
+
+    # Livello 1: Strict (se la dispensa è sufficientemente fornita)
+    if ricette_con_dispensa >= 6:
+        piano_grezzo = _risolvi_modello_cpsat(
+            ricette_per_cat=ricette_per_cat,
+            punteggi_dispensa=punteggi_dispensa,
+            target_kcal=target_kcal,
+            tolleranza_kcal_pct=0.05,
+            max_ripetizioni_settimana=2,
+            min_pasti_con_dispensa=min(7, ricette_con_dispensa),
+            timeout_sec=0.25,
+        )
+
+    # Livello 2: Constraint Relaxation (+/- 10% tolleranza calorica, nessun vincolo minimo dispensa)
+    if piano_grezzo is None:
+        modalita_risoluzione = "constraint_relaxation_10pct"
+        piano_grezzo = _risolvi_modello_cpsat(
+            ricette_per_cat=ricette_per_cat,
+            punteggi_dispensa=punteggi_dispensa,
+            target_kcal=target_kcal,
+            tolleranza_kcal_pct=0.10,
+            max_ripetizioni_settimana=2,
+            min_pasti_con_dispensa=0,
+            timeout_sec=0.25,
+        )
+
+    # Livello 3: Paracadute Best-Effort senza bounds rigidi (se target estremo o molti allergeni)
+    if piano_grezzo is None:
+        modalita_risoluzione = "constraint_relaxation_best_effort"
+        piano_grezzo = _risolvi_modello_cpsat(
+            ricette_per_cat=ricette_per_cat,
+            punteggi_dispensa=punteggi_dispensa,
+            target_kcal=target_kcal,
+            tolleranza_kcal_pct=None,
+            max_ripetizioni_settimana=3,
+            min_pasti_con_dispensa=0,
+            timeout_sec=0.25,
+        )
+
+    giorni_output: List[Dict[str, Any]] = []
+    tot_kcal_settimana = 0.0
+
+    for d in range(7):
+        pasti_giorno = piano_grezzo[d]
+        kcal_g = sum(float(pasti_giorno[c]["kcal"]) for c in CATEGORIE_PASTO)
+        prot_g = sum(float(pasti_giorno[c]["macro"]["proteine_g"]) for c in CATEGORIE_PASTO)
+        carb_g = sum(float(pasti_giorno[c]["macro"]["carboidrati_g"]) for c in CATEGORIE_PASTO)
+        gras_g = sum(float(pasti_giorno[c]["macro"]["grassi_g"]) for c in CATEGORIE_PASTO)
+        tot_kcal_settimana += kcal_g
+
+        giorni_output.append(
+            {
+                "giorno_numero": d + 1,
+                "giorno_nome": GIORNI_SETTIMANA[d],
+                "kcal_totali": round(kcal_g, 1),
+                "scostamento_kcal": round(kcal_g - target_kcal, 1),
+                "macro_totali": {
+                    "proteine_g": round(prot_g, 1),
+                    "carboidrati_g": round(carb_g, 1),
+                    "grassi_g": round(gras_g, 1),
+                },
+                "pasti": {
+                    "colazione": pasti_giorno["colazione"],
+                    "pranzo": pasti_giorno["pranzo"],
+                    "cena": pasti_giorno["cena"],
+                },
+            }
+        )
+
+    lista_spesa = calcola_lista_spesa_differenziale(
+        piano_settimanale=giorni_output,
+        dispensa=dispensa,
+        num_persone=num_persone,
+        data_riferimento=ref_date,
+    )
+
+    elapsed_ms = round((time.perf_counter() - t_start) * 1000, 2)
+
+    return {
+        "stato": "ok",
+        "modalita_risoluzione": modalita_risoluzione,
+        "tempo_esecuzione_ms": elapsed_ms,
+        "parametri": {
+            "target_kcal_giornaliero": target_kcal,
+            "allergeni_esclusi": sorted(allergeni_set),
+            "num_persone": num_persone,
+            "ricette_sicure_disponibili": len(ricette_sicure),
+            "ricette_scartate_allergeni": len(tutte_ricette) - len(ricette_sicure),
+        },
+        "riepilogo_settimanale": {
+            "media_kcal_giornaliera": round(tot_kcal_settimana / 7.0, 1),
+            "totale_pasti_pianificati": 21,
+            "articoli_da_acquistare": len(lista_spesa),
+        },
+        "piano_settimanale": giorni_output,
+        "lista_spesa": lista_spesa,
+    }
+
+
+if __name__ == "__main__":
+    dispensa_demo = [
+        {"id": 1, "nome": "Latte Intero", "quantita": 1000, "unita": "ml", "scadenza": "2026-12-03"},
+        {"id": 2, "nome": "Petto di Pollo", "quantita": 500, "unita": "g", "scadenza": "2026-12-02"},
+        {"id": 3, "nome": "Zucchine", "quantita": 400, "unita": "g", "scadenza": "2026-12-03"},
+    ]
+
+    risultato_piena = genera_piano_settimanale(
+        target_kcal_giornaliero=1450,
+        allergeni_famiglia=["glutine"],
+        dispensa=dispensa_demo,
+    )
+    print(
+        f"[Dispensa piena] Modalità: {risultato_piena['modalita_risoluzione']} | "
+        f"Tempo: {risultato_piena['tempo_esecuzione_ms']} ms | "
+        f"Media kcal: {risultato_piena['riepilogo_settimanale']['media_kcal_giornaliera']}"
+    )
+
+    risultato_vuota = genera_piano_settimanale(
+        target_kcal_giornaliero=1450,
+        allergeni_famiglia=["lattosio", "crostacei"],
+        dispensa=[],
+    )
+    print(
+        f"[Dispensa vuota] Modalità: {risultato_vuota['modalita_risoluzione']} | "
+        f"Tempo: {risultato_vuota['tempo_esecuzione_ms']} ms | "
+        f"Articoli da comprare: {risultato_vuota['riepilogo_settimanale']['articoli_da_acquistare']}"
+    )
