@@ -1,8 +1,147 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
+import 'profilo_page.dart';
 
-void main() => runApp(const MaterialApp(home: DispensaPage()));
+void main() => runApp(const DietHelperApp());
+
+class DietHelperApp extends StatelessWidget {
+  const DietHelperApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const emerald = Color(0xFF10B981);
+    const slateDark = Color(0xFF0F172A);
+
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'DietHelper AI',
+      theme: ThemeData(
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFF8FAFC),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: emerald,
+          primary: emerald,
+          surface: Colors.white,
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: slateDark,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+        ),
+      ),
+      home: const MenuPrincipale(),
+    );
+  }
+}
+
+class MenuPrincipale extends StatefulWidget {
+  const MenuPrincipale({super.key});
+  @override
+  State<MenuPrincipale> createState() => _MenuPrincipaleState();
+}
+
+class _MenuPrincipaleState extends State<MenuPrincipale> {
+  int schedaAttuale = 0;
+
+  final List<Widget> pagine = const [
+    DispensaPage(),
+    ProfiloPage(),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: pagine[schedaAttuale],
+      // MENU FLUTTUANTE MODERNO IN BASSO
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+          child: Center(
+            heightFactor: 1.0,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 420),
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F172A),
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F172A).withOpacity(0.18),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  _navItem(
+                    indice: 0,
+                    iconaAttiva: Icons.kitchen_rounded,
+                    iconaInattiva: Icons.kitchen_outlined,
+                    etichetta: 'Dispensa',
+                  ),
+                  const SizedBox(width: 6),
+                  _navItem(
+                    indice: 1,
+                    iconaAttiva: Icons.group_rounded,
+                    iconaInattiva: Icons.group_outlined,
+                    etichetta: 'Profilo Famiglia',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _navItem({
+    required int indice,
+    required IconData iconaAttiva,
+    required IconData iconaInattiva,
+    required String etichetta,
+  }) {
+    final bool selezionato = schedaAttuale == indice;
+    const emerald = Color(0xFF10B981);
+
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => schedaAttuale = indice),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+          decoration: BoxDecoration(
+            color: selezionato ? emerald : Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                selezionato ? iconaAttiva : iconaInattiva,
+                color: selezionato ? Colors.white : const Color(0xFF94A3B8),
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                etichetta,
+                style: TextStyle(
+                  color: selezionato ? Colors.white : const Color(0xFF94A3B8),
+                  fontWeight: selezionato ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class DispensaPage extends StatefulWidget {
   const DispensaPage({super.key});
@@ -12,34 +151,485 @@ class DispensaPage extends StatefulWidget {
 
 class _DispensaPageState extends State<DispensaPage> {
   List ingredienti = [];
+  bool caricamento = true;
+
+  @override
+  void initState() {
+    super.initState();
+    caricaDispensa();
+  }
 
   Future<void> caricaDispensa() async {
-    final url = Uri.parse('http://127.0.0.1:8000/dispensa');
-    final risposta = await http.get(url);
-    if (risposta.statusCode == 200) {
-      setState(() {
-        ingredienti = jsonDecode(risposta.body);
-      });
+    setState(() => caricamento = true);
+    try {
+      final url = Uri.parse('http://127.0.0.1:8000/dispensa');
+      final risposta = await http.get(url);
+      if (risposta.statusCode == 200) {
+        setState(() {
+          ingredienti = jsonDecode(risposta.body);
+          caricamento = false;
+        });
+      }
+    } catch (_) {
+      setState(() => caricamento = false);
     }
+  }
+
+  Future<void> apriConfezione(int id) async {
+    final url = Uri.parse('http://127.0.0.1:8000/dispensa/$id/apri');
+    final risposta = await http.patch(url);
+    if (risposta.statusCode == 200) caricaDispensa();
+  }
+
+  Future<void> segnaScaduto(int id) async {
+    final url = Uri.parse('http://127.0.0.1:8000/dispensa/$id/spreco');
+    final risposta = await http.delete(url);
+    if (risposta.statusCode == 200) caricaDispensa();
+  }
+
+  int _giorniAllaScadenza(String dataStr) {
+    try {
+      final scad = DateTime.parse(dataStr);
+      final oggi = DateTime.now();
+      final soloOggi = DateTime(oggi.year, oggi.month, oggi.day);
+      return scad.difference(soloOggi).inDays;
+    } catch (_) {
+      return 99;
+    }
+  }
+
+  void _mostraDialogAggiungi() {
+    final nomeCtrl = TextEditingController();
+    final quantitaCtrl = TextEditingController();
+    final paoCtrl = TextEditingController(text: '5');
+    String unitaScelta = 'g';
+    DateTime dataScelta = DateTime.now().add(const Duration(days: 7));
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final dataFormattata =
+                '${dataScelta.year}-${dataScelta.month.toString().padLeft(2, '0')}-${dataScelta.day.toString().padLeft(2, '0')}';
+
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: const Row(
+                children: [
+                  Icon(Icons.add_circle, color: Color(0xFF10B981)),
+                  SizedBox(width: 10),
+                  Text('Aggiungi alla Dispensa', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                ],
+              ),
+              content: SizedBox(
+                width: 420,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nomeCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'Nome prodotto (es. Petto di Pollo)',
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: quantitaCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: 'Quantità',
+                              filled: true,
+                              fillColor: const Color(0xFFF8FAFC),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            value: unitaScelta,
+                            decoration: InputDecoration(
+                              labelText: 'Unità',
+                              filled: true,
+                              fillColor: const Color(0xFFF8FAFC),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            items: ['g', 'ml', 'pz']
+                                .map((u) => DropdownMenuItem(value: u, child: Text(u)))
+                                .toList(),
+                            onChanged: (val) => setModalState(() => unitaScelta = val!),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: InkWell(
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: dataScelta,
+                                firstDate: DateTime.now().subtract(const Duration(days: 30)),
+                                lastDate: DateTime.now().add(const Duration(days: 1825)),
+                              );
+                              if (picked != null) {
+                                setModalState(() => dataScelta = picked);
+                              }
+                            },
+                            child: InputDecorator(
+                              decoration: InputDecoration(
+                                labelText: 'Data di scadenza',
+                                prefixIcon: const Icon(Icons.calendar_month, size: 20),
+                                filled: true,
+                                fillColor: const Color(0xFFF8FAFC),
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              child: Text(dataFormattata, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: paoCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: 'PAO (gg)',
+                              filled: true,
+                              fillColor: const Color(0xFFF8FAFC),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Annulla', style: TextStyle(color: Color(0xFF64748B))),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF10B981),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  ),
+                  onPressed: () async {
+                    if (nomeCtrl.text.isEmpty || quantitaCtrl.text.isEmpty) return;
+                    final url = Uri.parse('http://127.0.0.1:8000/dispensa');
+                    final res = await http.post(
+                      url,
+                      headers: {'Content-Type': 'application/json'},
+                      body: jsonEncode({
+                        'nome': nomeCtrl.text,
+                        'quantita': double.tryParse(quantitaCtrl.text) ?? 100,
+                        'unita': unitaScelta,
+                        'scadenza': dataFormattata,
+                        'pao_giorni': int.tryParse(paoCtrl.text) ?? 5,
+                      }),
+                    );
+                    if (res.statusCode == 200 && ctx.mounted) {
+                      Navigator.pop(ctx);
+                      caricaDispensa();
+                    }
+                  },
+                  child: const Text('Salva Prodotto', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final int aperteCount = ingredienti.where((e) => e['aperta'] == true).length;
+    final int urgenzeCount = ingredienti.where((e) => _giorniAllaScadenza(e['scadenza']) <= 3).length;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('DietHelper AI - Dispensa')),
-      body: ListView.builder(
-        itemCount: ingredienti.length,
-        itemBuilder: (context, index) {
-          final item = ingredienti[index];
-          return ListTile(
-            title: Text(item['nome']),
-            subtitle: Text('Quantità: ${item['quantita']} ${item['unita']} - Scade il: ${item['scadenza']}'),
-          );
-        },
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 920),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981).withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(Icons.eco, color: Color(0xFF10B981), size: 22),
+                            ),
+                            const SizedBox(width: 10),
+                            const Text(
+                              'La Tua Dispensa',
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Monitora scadenze, confezioni aperte (PAO) e riduci gli sprechi',
+                          style: TextStyle(color: Color(0xFF64748B), fontSize: 14),
+                        ),
+                      ],
+                    ),
+                    FilledButton.icon(
+                      onPressed: _mostraDialogAggiungi,
+                      icon: const Icon(Icons.add, size: 20),
+                      label: const Text('Nuovo Alimento', style: TextStyle(fontWeight: FontWeight.bold)),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 20),
+
+                Row(
+                  children: [
+                    _kpiCard('Prodotti Totali', '${ingredienti.length}', Icons.inventory_2_outlined, const Color(0xFF0EA5E9)),
+                    const SizedBox(width: 12),
+                    _kpiCard('Confezioni Aperte', '$aperteCount', Icons.lock_open_rounded, const Color(0xFFF59E0B)),
+                    const SizedBox(width: 12),
+                    _kpiCard('In Scadenza / Scaduti', '$urgenzeCount', Icons.warning_amber_rounded, const Color(0xFFEF4444)),
+                  ],
+                ),
+
+                const SizedBox(height: 22),
+
+                Expanded(
+                  child: caricamento
+                      ? const Center(child: CircularProgressIndicator())
+                      : ingredienti.isEmpty
+                          ? Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.kitchen_outlined, size: 56, color: Colors.grey.shade400),
+                                  const SizedBox(height: 12),
+                                  const Text('La dispensa è vuota', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                  const Text('Clicca su "Nuovo Alimento" per iniziare', style: TextStyle(color: Color(0xFF64748B))),
+                                ],
+                              ),
+                            )
+                          : ListView.separated(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              itemCount: ingredienti.length,
+                              separatorBuilder: (_, __) => const SizedBox(height: 10),
+                              itemBuilder: (context, index) {
+                                final item = ingredienti[index];
+                                final bool aperta = item['aperta'] ?? false;
+                                final int giorniRimasti = _giorniAllaScadenza(item['scadenza']);
+
+                                Color coloreStato = const Color(0xFF10B981);
+                                String testoScadenza = 'Scade tra $giorniRimasti gg (${item['scadenza']})';
+                                if (giorniRimasti < 0) {
+                                  coloreStato = const Color(0xFFEF4444);
+                                  testoScadenza = 'SCADUTO il ${item['scadenza']}';
+                                } else if (giorniRimasti <= 3) {
+                                  coloreStato = const Color(0xFFF59E0B);
+                                  testoScadenza = giorniRimasti == 0
+                                      ? 'Scade OGGI (${item['scadenza']})'
+                                      : 'Scade tra $giorniRimasti gg (${item['scadenza']})';
+                                }
+
+                                return Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 46,
+                                        height: 46,
+                                        decoration: BoxDecoration(
+                                          color: aperta
+                                              ? const Color(0xFFFEF3C7)
+                                              : const Color(0xFFD1FAE5),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: Icon(
+                                          aperta ? Icons.lock_open_rounded : Icons.inventory_2_rounded,
+                                          color: aperta ? const Color(0xFFD97706) : const Color(0xFF059669),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Text(
+                                                  item['nome'],
+                                                  style: const TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF0F172A),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                _pillBadge(
+                                                  aperta ? 'APERTA • PAO ${item['pao_giorni'] ?? 5}gg' : 'SIGILLATA',
+                                                  aperta ? const Color(0xFFFEF3C7) : const Color(0xFFF1F5F9),
+                                                  aperta ? const Color(0xFFB45309) : const Color(0xFF475569),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Row(
+                                              children: [
+                                                Text(
+                                                  '${item['quantita']}${item['unita']}',
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF334155),
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                                const Text('  •  ', style: TextStyle(color: Color(0xFF94A3B8))),
+                                                Icon(Icons.schedule, size: 14, color: coloreStato),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  testoScadenza,
+                                                  style: TextStyle(
+                                                    color: coloreStato,
+                                                    fontWeight: FontWeight.w600,
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (!aperta)
+                                        TextButton.icon(
+                                          onPressed: () => apriConfezione(item['id']),
+                                          icon: const Icon(Icons.open_in_new, size: 16),
+                                          label: const Text('Apri'),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: const Color(0xFFD97706),
+                                            backgroundColor: const Color(0xFFFEF3C7).withOpacity(0.5),
+                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                          ),
+                                        ),
+                                      const SizedBox(width: 8),
+                                      TextButton.icon(
+                                        onPressed: () => segnaScaduto(item['id']),
+                                        icon: const Icon(Icons.delete_outline, size: 16),
+                                        label: const Text('Spreco'),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: const Color(0xFFDC2626),
+                                          backgroundColor: const Color(0xFFFEE2E2).withOpacity(0.5),
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: caricaDispensa,
-        child: const Icon(Icons.refresh),
+    );
+  }
+
+  Widget _kpiCard(String titolo, String valore, IconData icona, Color colore) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: colore.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icona, color: colore, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  valore,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                ),
+                Text(titolo, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pillBadge(String testo, Color sfondo, Color testoColore) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: sfondo, borderRadius: BorderRadius.circular(6)),
+      child: Text(
+        testo,
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: testoColore, letterSpacing: 0.3),
       ),
     );
   }
