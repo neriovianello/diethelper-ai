@@ -372,7 +372,7 @@ def _risolvi_modello_cpsat(
     tolleranza_kcal_pct: Optional[float],
     max_ripetizioni_settimana: int,
     min_pasti_con_dispensa: int,
-    timeout_sec: float = 0.25,
+    timeout_sec: float = 0.12,
 ) -> Optional[Dict[int, Dict[str, Dict[str, Any]]]]:
     """
     Costruisce e risolve il modello CP-SAT su 21 pasti (7 giorni x 3 pasti).
@@ -447,7 +447,7 @@ def _risolvi_modello_cpsat(
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = timeout_sec
-    solver.parameters.num_search_workers = 4
+    solver.parameters.num_search_workers = 2
 
     status = solver.Solve(model)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -595,7 +595,7 @@ def genera_piano_settimanale(
             tolleranza_kcal_pct=0.05,
             max_ripetizioni_settimana=2,
             min_pasti_con_dispensa=min(7, ricette_con_dispensa),
-            timeout_sec=0.25,
+            timeout_sec=0.12,
         )
 
     # Livello 2: Constraint Relaxation (+/- 10% tolleranza calorica, nessun vincolo minimo dispensa)
@@ -608,7 +608,7 @@ def genera_piano_settimanale(
             tolleranza_kcal_pct=0.10,
             max_ripetizioni_settimana=2,
             min_pasti_con_dispensa=0,
-            timeout_sec=0.25,
+            timeout_sec=0.12,
         )
 
     # Livello 3: Paracadute Best-Effort senza bounds rigidi (se target estremo o molti allergeni)
@@ -621,7 +621,7 @@ def genera_piano_settimanale(
             tolleranza_kcal_pct=None,
             max_ripetizioni_settimana=3,
             min_pasti_con_dispensa=0,
-            timeout_sec=0.25,
+            timeout_sec=0.12,
         )
 
     giorni_output: List[Dict[str, Any]] = []
