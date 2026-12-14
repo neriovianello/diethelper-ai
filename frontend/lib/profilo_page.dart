@@ -216,7 +216,7 @@ class _ProfiloPageState extends State<ProfiloPage> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              value: sessoScelto,
+                              initialValue: sessoScelto,
                               decoration: _stileInput('Sesso', Icons.wc),
                               items: const [
                                 DropdownMenuItem(value: 'M', child: Text('Uomo (M)')),
@@ -257,7 +257,7 @@ class _ProfiloPageState extends State<ProfiloPage> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: attivitaScelta,
+                        initialValue: attivitaScelta,
                         decoration: _stileInput('Livello di Attività Fisica (PAL)', Icons.directions_run),
                         items: const [
                           DropdownMenuItem(value: 'sedentario', child: Text('Sedentario (PAL 1.2)')),

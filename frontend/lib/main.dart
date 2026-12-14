@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
+import 'piano_page.dart';
+import 'spesa_page.dart';
 import 'profilo_page.dart';
 
 void main() => runApp(const DietHelperApp());
@@ -47,6 +49,8 @@ class _MenuPrincipaleState extends State<MenuPrincipale> {
 
   final List<Widget> pagine = const [
     DispensaPage(),
+    PianoPage(),
+    SpesaPage(),
     ProfiloPage(),
   ];
 
@@ -54,14 +58,14 @@ class _MenuPrincipaleState extends State<MenuPrincipale> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: pagine[schedaAttuale],
-      // MENU FLUTTUANTE MODERNO IN BASSO
+      // MENU FLUTTUANTE MODERNO IN BASSO (4 SCHEDE)
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           child: Center(
             heightFactor: 1.0,
             child: Container(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: 640),
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
                 color: const Color(0xFF0F172A),
@@ -82,12 +86,26 @@ class _MenuPrincipaleState extends State<MenuPrincipale> {
                     iconaInattiva: Icons.kitchen_outlined,
                     etichetta: 'Dispensa',
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
                   _navItem(
                     indice: 1,
+                    iconaAttiva: Icons.calendar_month_rounded,
+                    iconaInattiva: Icons.calendar_month_outlined,
+                    etichetta: 'Piano 7gg',
+                  ),
+                  const SizedBox(width: 4),
+                  _navItem(
+                    indice: 2,
+                    iconaAttiva: Icons.shopping_cart_rounded,
+                    iconaInattiva: Icons.shopping_cart_outlined,
+                    etichetta: 'Spesa',
+                  ),
+                  const SizedBox(width: 4),
+                  _navItem(
+                    indice: 3,
                     iconaAttiva: Icons.group_rounded,
                     iconaInattiva: Icons.group_outlined,
-                    etichetta: 'Profilo Famiglia',
+                    etichetta: 'Profilo',
                   ),
                 ],
               ),
@@ -113,7 +131,7 @@ class _MenuPrincipaleState extends State<MenuPrincipale> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
           decoration: BoxDecoration(
             color: selezionato ? emerald : Colors.transparent,
             borderRadius: BorderRadius.circular(18),
@@ -124,15 +142,18 @@ class _MenuPrincipaleState extends State<MenuPrincipale> {
               Icon(
                 selezionato ? iconaAttiva : iconaInattiva,
                 color: selezionato ? Colors.white : const Color(0xFF94A3B8),
-                size: 20,
+                size: 19,
               ),
-              const SizedBox(width: 8),
-              Text(
-                etichetta,
-                style: TextStyle(
-                  color: selezionato ? Colors.white : const Color(0xFF94A3B8),
-                  fontWeight: selezionato ? FontWeight.w700 : FontWeight.w500,
-                  fontSize: 13,
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  etichetta,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selezionato ? Colors.white : const Color(0xFF94A3B8),
+                    fontWeight: selezionato ? FontWeight.w700 : FontWeight.w500,
+                    fontSize: 13,
+                  ),
                 ),
               ),
             ],
@@ -260,7 +281,7 @@ class _DispensaPageState extends State<DispensaPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: DropdownButtonFormField<String>(
-                            value: unitaScelta,
+                            initialValue: unitaScelta,
                             decoration: InputDecoration(
                               labelText: 'Unità',
                               filled: true,
@@ -458,7 +479,7 @@ class _DispensaPageState extends State<DispensaPage> {
                           : ListView.separated(
                               padding: const EdgeInsets.only(bottom: 16),
                               itemCount: ingredienti.length,
-                              separatorBuilder: (_, __) => const SizedBox(height: 10),
+                              separatorBuilder: (_, _) => const SizedBox(height: 10),
                               itemBuilder: (context, index) {
                                 final item = ingredienti[index];
                                 final bool aperta = item['aperta'] ?? false;
