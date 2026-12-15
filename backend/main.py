@@ -1,5 +1,11 @@
 import json
-from datetime import date
+from datetime import date, timedelta
+from solver import (
+    calcola_lista_spesa_differenziale,
+    converti_unita,
+    genera_piano_settimanale,
+    normalizza_nome_ingrediente,
+)
 from typing import Any, Dict, List, Optional
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -354,6 +360,204 @@ def get_lista_spesa(db: Session = Depends(get_db)):
         "lista_spesa": lista_spesa,
     }
 
+class CucinaPastoRequest(BaseModel):
+    num_persone: int = Field(default=1, ge=1, le=20)
+
+
+class ArticoloAcquistato(BaseModel):
+    ingrediente: str = Field(..., min_length=1, max_length=150)
+    quantita_da_acquistare: float = Field(..., gt=0)
+    unita: str = Field(default="g")
+    giorni_scadenza: int = Field(default=7, ge=1, le=365)
+
+
+class SpesaCompletaRequest(BaseModel):
+    articoli: Optional[List[ArticoloAcquistato]] = Field(default=None)
+    giorni_scadenza_default: int = Field(default=7, ge=1, le=365)
+
+
+@app.post("/pasti/{recipe_id}/cucina", tags=["Piano & Spesa"])
+def segna_pasto_cucinato(
+    recipe_id: int,
+    payload: Optional[CucinaPastoRequest] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Scala automaticamente da PostgreSQL gli ingredienti consumati per cucinare
+    la ricetta indicata, partendo dalle confezioni più vicine alla scadenza (FIFO anti-spreco).
+    """
+    ricetta = db.query(models.Recipe).filter(models.Recipe.id == recipe_id).first()
+    if not ricetta:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Ricetta con id={recipe_id} non trovata",
+        )
+
+    num_persone = payload.num_persone if payload else 1
+    ingredienti_ricetta = (
+        json.loads(ricetta.ingredienti)
+        if isinstance(ricetta.ingredienti, str)
+        else (ricetta.ingredienti or [])
+    )
+
+    # Ordina per scadenza effettiva crescente per consumare prima i cibi in scadenza
+    items_dispensa = (
+        db.query(models.InventoryItem)
+        .order_by(models.InventoryItem.scadenza_effettiva.asc(), models.InventoryItem.id.asc())
+        .all()
+    )
+
+    ingredienti_scalati: List[Dict[str, Any]] = []
+    ingredienti_mancanti: List[Dict[str, Any]] = []
+
+    for ing in ingredienti_ricetta:
+        nome_raw = str(ing.get("nome", "")).strip()
+        nome_norm = normalizza_nome_ingrediente(nome_raw)
+        if not nome_norm or nome_norm == "acqua":
+            continue
+
+        qta_richiesta = float(ing.get("quantita", 0)) * num_persone
+        unita_ricetta = str(ing.get("unita", "g")).strip().lower()
+        residuo_da_scalare = qta_richiesta
+
+        for item in list(items_dispensa):
+            if residuo_da_scalare <= 1e-6:
+                break
+            if item.quantita <= 0:
+                continue
+            if normalizza_nome_ingrediente(item.nome) != nome_norm:
+                continue
+
+            residuo_in_unita_item = converti_unita(residuo_da_scalare, unita_ricetta, item.unita)
+            if item.quantita <= residuo_in_unita_item + 1e-6:
+                # Confezione esaurita: rimuovi dalla dispensa
+                consumato_in_unita_ric = converti_unita(item.quantita, item.unita, unita_ricetta)
+                residuo_da_scalare = max(0.0, residuo_da_scalare - consumato_in_unita_ric)
+                item.quantita = 0.0
+                db.delete(item)
+            else:
+                # Confezione consumata parzialmente: aggiorna quantità e version (Optimistic Locking)
+                item.quantita = round(item.quantita - residuo_in_unita_item, 2)
+                item.version += 1
+                residuo_da_scalare = 0.0
+
+        qta_effettivamente_scalata = round(qta_richiesta - residuo_da_scalare, 2)
+        if qta_effettivamente_scalata > 0:
+            ingredienti_scalati.append(
+                {
+                    "ingrediente": nome_raw,
+                    "quantita_scalata": qta_effettivamente_scalata,
+                    "unita": unita_ricetta,
+                }
+            )
+        if residuo_da_scalare > 1e-3:
+            ingredienti_mancanti.append(
+                {
+                    "ingrediente": nome_raw,
+                    "quantita_non_trovata": round(residuo_da_scalare, 2),
+                    "unita": unita_ricetta,
+                }
+            )
+
+    db.commit()
+
+    return {
+        "stato": "ok",
+        "messaggio": f"Pasto '{ricetta.titolo}' segnato come cucinato ({num_persone} pers.)",
+        "ricetta_id": ricetta.id,
+        "titolo": ricetta.titolo,
+        "num_persone": num_persone,
+        "ingredienti_scalati": ingredienti_scalati,
+        "ingredienti_non_in_dispensa": ingredienti_mancanti,
+    }
+
+
+@app.post("/spesa/completa", tags=["Piano & Spesa"])
+def completa_spesa(
+    payload: Optional[SpesaCompletaRequest] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Carica nella dispensa PostgreSQL i prodotti appena acquistati.
+    Se 'articoli' non viene passato nel body, importa automaticamente l'intera
+    lista della spesa differenziale calcolata per il piano corrente.
+    """
+    giorni_default = payload.giorni_scadenza_default if payload else 7
+    articoli_da_caricare: List[Dict[str, Any]] = []
+
+    if payload and payload.articoli is not None:
+        for art in payload.articoli:
+            articoli_da_caricare.append(
+                {
+                    "nome": art.ingrediente.strip().capitalize(),
+                    "quantita": art.quantita_da_acquistare,
+                    "unita": art.unita.strip().lower(),
+                    "giorni_scadenza": art.giorni_scadenza,
+                }
+            )
+    else:
+        ctx = _prepara_contesto_db(db)
+        if "piano_settimanale" not in ULTIMO_PIANO_CACHE:
+            risultato = genera_piano_settimanale(
+                target_kcal_giornaliero=ctx["target_kcal"],
+                allergeni_famiglia=ctx["allergeni_famiglia"],
+                dispensa=ctx["dispensa"],
+                num_persone=ctx["num_persone"],
+                ricette_custom=ctx["ricette"] if ctx["ricette"] else None,
+            )
+            ULTIMO_PIANO_CACHE["piano_settimanale"] = risultato["piano_settimanale"]
+            ULTIMO_PIANO_CACHE["num_persone"] = ctx["num_persone"]
+
+        lista_spesa = calcola_lista_spesa_differenziale(
+            piano_settimanale=ULTIMO_PIANO_CACHE["piano_settimanale"],
+            dispensa=ctx["dispensa"],
+            num_persone=ULTIMO_PIANO_CACHE.get("num_persone", ctx["num_persone"]),
+        )
+        for item in lista_spesa:
+            articoli_da_caricare.append(
+                {
+                    "nome": item["ingrediente"].capitalize(),
+                    "quantita": item["quantita_da_acquistare"],
+                    "unita": item["unita"],
+                    "giorni_scadenza": giorni_default,
+                }
+            )
+
+    inseriti = 0
+    for art in articoli_da_caricare:
+        qta = float(art["quantita"])
+        unita = art["unita"]
+        if unita == "kg":
+            qta *= 1000.0
+            unita = "g"
+        elif unita == "l":
+            qta *= 1000.0
+            unita = "ml"
+        elif unita not in ("g", "ml", "pz"):
+            unita = "g"
+
+        scadenza = date.today() + timedelta(days=int(art["giorni_scadenza"]))
+        nuovo_item = models.InventoryItem(
+            nome=art["nome"],
+            quantita=round(qta, 2),
+            unita=unita,
+            scadenza_sigillata=scadenza,
+            scadenza_effettiva=scadenza,
+            pao_giorni=5,
+            aperta=False,
+            opened_date=None,
+            version=1,
+        )
+        db.add(nuovo_item)
+        inseriti += 1
+
+    db.commit()
+
+    return {
+        "stato": "ok",
+        "messaggio": f"Caricati {inseriti} articoli nella dispensa",
+        "articoli_inseriti": inseriti,
+    }
 
 # Rotte Membro 2: Profilo Famiglia & Calcolo TDEE
 app.include_router(users_router)
