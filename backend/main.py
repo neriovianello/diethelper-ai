@@ -561,3 +561,61 @@ def completa_spesa(
 
 # Rotte Membro 2: Profilo Famiglia & Calcolo TDEE
 app.include_router(users_router)
+
+import json
+import hashlib
+import redis
+from fastapi import HTTPException
+from ai_safety import (
+    SostituzioneRequest,
+    SostituzioneResponse,
+    esegui_safety_loop_sostituzione,
+)
+
+# Connessione a Redis (container Docker del Membro 1) con fallback sicuro se spento
+try:
+    redis_client = redis.Redis(host="localhost", port=6379, db=0, decode_responses=True)
+    redis_client.ping()
+    REDIS_AVAILABLE = True
+except Exception:
+    redis_client = None
+    REDIS_AVAILABLE = False
+    _local_substitution_cache = {}
+
+
+@app.post("/ricette/{recipe_id}/sostituisci", response_model=SostituzioneResponse)
+def sostituisci_ingrediente_ricetta(recipe_id: int, request: SostituzioneRequest):
+    # 1. Costruzione chiave deterministica per la cache (include hash degli allergeni A_house!)
+    allergeni_ordinati = ",".join(sorted([a.strip().lower() for a in request.allergeni_famiglia]))
+    allergeni_hash = hashlib.sha256(allergeni_ordinati.encode()).hexdigest()[:12]
+    cache_key = (
+        f"sub:r{recipe_id}:{request.ingrediente_originale.strip().lower()}:"
+        f"{request.grammi_originali}:a_{allergeni_hash}"
+    )
+
+    # 2. Controllo Cache Redis (Pre-Validated Substitution Cache - RNF2)
+    if REDIS_AVAILABLE:
+        cached_raw = redis_client.get(cache_key)
+        if cached_raw:
+            cached_obj = SostituzioneResponse(**json.loads(cached_raw))
+            cached_obj.from_cache = True
+            return cached_obj
+    elif cache_key in _local_substitution_cache:
+        cached_obj = _local_substitution_cache[cache_key].model_copy()
+        cached_obj.from_cache = True
+        return cached_obj
+
+    # 3. Cache Miss -> Esecuzione Safety Loop (LLM + AllergenValidator + USDA DB)
+    risultato = esegui_safety_loop_sostituzione(request)
+
+    # 4. Se APPROVED, salva in Redis (TTL 24 ore = 86400s) per azzerare latenze future
+    if risultato.stato == "APPROVED":
+        if REDIS_AVAILABLE:
+            redis_client.setex(cache_key, 86400, risultato.model_dump_json())
+        else:
+            _local_substitution_cache[cache_key] = risultato
+    else:
+        # Restituisce 422 Unprocessable Entity se la sostituzione viola i vincoli di sicurezza
+        raise HTTPException(status_code=422, detail=risultato.model_dump())
+
+    return risultato
