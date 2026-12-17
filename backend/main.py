@@ -1,21 +1,32 @@
+import hashlib
 import json
 from datetime import date, timedelta
-from solver import (
-    calcola_lista_spesa_differenziale,
-    converti_unita,
-    genera_piano_settimanale,
-    normalizza_nome_ingrediente,
-)
 from typing import Any, Dict, List, Optional
+
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 import models
+from ai_safety import (
+    SostituzioneRequest,
+    SostituzioneResponse,
+    esegui_safety_loop_sostituzione,
+)
 from database import engine, get_db
+from redis_cache import (
+    get_sostituzione_cache,
+    salva_sostituzione_cache,
+    verifica_connessione_redis,
+)
 from seed_db import popola_ricette_da_json
-from solver import calcola_lista_spesa_differenziale, genera_piano_settimanale
+from solver import (
+    calcola_lista_spesa_differenziale,
+    converti_unita,
+    genera_piano_settimanale,
+    normalizza_nome_ingrediente,
+)
 from users_service import router as users_router
 
 # Crea automaticamente tutte le tabelle su PostgreSQL se non esistono ancora
@@ -562,60 +573,54 @@ def completa_spesa(
 # Rotte Membro 2: Profilo Famiglia & Calcolo TDEE
 app.include_router(users_router)
 
-import json
-import hashlib
-import redis
-from fastapi import HTTPException
-from ai_safety import (
-    SostituzioneRequest,
-    SostituzioneResponse,
-    esegui_safety_loop_sostituzione,
+# --- Endpoint Fase 5: Sostituzioni Sicure AI + Cache Redis ---
+_local_substitution_cache: Dict[str, SostituzioneResponse] = {}
+
+
+@app.get("/redis/status", tags=["AI & Sostituzioni"])
+def redis_status():
+    """Verifica lo stato del container Redis."""
+    return verifica_connessione_redis()
+
+
+@app.post(
+    "/ricette/{recipe_id}/sostituisci",
+    response_model=SostituzioneResponse,
+    tags=["AI & Sostituzioni"],
 )
-
-# Connessione a Redis (container Docker del Membro 1) con fallback sicuro se spento
-try:
-    redis_client = redis.Redis(host="localhost", port=6379, db=0, decode_responses=True)
-    redis_client.ping()
-    REDIS_AVAILABLE = True
-except Exception:
-    redis_client = None
-    REDIS_AVAILABLE = False
-    _local_substitution_cache = {}
-
-
-@app.post("/ricette/{recipe_id}/sostituisci", response_model=SostituzioneResponse)
 def sostituisci_ingrediente_ricetta(recipe_id: int, request: SostituzioneRequest):
-    # 1. Costruzione chiave deterministica per la cache (include hash degli allergeni A_house!)
-    allergeni_ordinati = ",".join(sorted([a.strip().lower() for a in request.allergeni_famiglia]))
-    allergeni_hash = hashlib.sha256(allergeni_ordinati.encode()).hexdigest()[:12]
+    # 1. Chiave deterministica con allergeni ordinati e deduplicati (A_house)
+    allergeni_ordinati = ",".join(
+        sorted({a.strip().lower() for a in request.allergeni_famiglia if a and a.strip()})
+    )
+    allergeni_hash = hashlib.sha256(allergeni_ordinati.encode("utf-8")).hexdigest()[:12]
     cache_key = (
         f"sub:r{recipe_id}:{request.ingrediente_originale.strip().lower()}:"
         f"{request.grammi_originali}:a_{allergeni_hash}"
     )
 
-    # 2. Controllo Cache Redis (Pre-Validated Substitution Cache - RNF2)
-    if REDIS_AVAILABLE:
-        cached_raw = redis_client.get(cache_key)
-        if cached_raw:
-            cached_obj = SostituzioneResponse(**json.loads(cached_raw))
-            cached_obj.from_cache = True
-            return cached_obj
-    elif cache_key in _local_substitution_cache:
+    # 2. Controllo Cache Redis (con fallback locale se Redis è offline)
+    cached_data = get_sostituzione_cache(cache_key)
+    if cached_data is not None:
+        cached_obj = SostituzioneResponse(**cached_data)
+        cached_obj.from_cache = True
+        return cached_obj
+    if cache_key in _local_substitution_cache:
         cached_obj = _local_substitution_cache[cache_key].model_copy()
         cached_obj.from_cache = True
         return cached_obj
 
-    # 3. Cache Miss -> Esecuzione Safety Loop (LLM + AllergenValidator + USDA DB)
+    # 3. Cache Miss -> Safety Loop (LLM + AllergenValidator + NLP Guardrail + USDA DB)
     risultato = esegui_safety_loop_sostituzione(request)
 
-    # 4. Se APPROVED, salva in Redis (TTL 24 ore = 86400s) per azzerare latenze future
+    # 4. Se APPROVED, salva in Redis (TTL 24 ore = 86400s)
     if risultato.stato == "APPROVED":
-        if REDIS_AVAILABLE:
-            redis_client.setex(cache_key, 86400, risultato.model_dump_json())
-        else:
+        salvato = salva_sostituzione_cache(
+            cache_key, risultato.model_dump(), ttl_secondi=86400
+        )
+        if not salvato:
             _local_substitution_cache[cache_key] = risultato
     else:
-        # Restituisce 422 Unprocessable Entity se la sostituzione viola i vincoli di sicurezza
         raise HTTPException(status_code=422, detail=risultato.model_dump())
 
     return risultato
