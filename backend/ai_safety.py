@@ -316,8 +316,8 @@ def _chiama_llm_strutturato(
 
     return SostituzioneLLMProposal(
         ingrediente_sostituto=scelto,
-        motivazione_culinaria=f"Sostituzione equilibrata per rimpiazzare {ingrediente_orig} mantenendo la consistenza nella preparazione.",
-        istruzioni_adattate=f"Incorporare {scelto} al posto di {ingrediente_orig} seguendo i normali tempi di cottura della ricetta."
+        motivazione_culinaria="Sostituzione equilibrata per rimpiazzare l'ingrediente originale mantenendo la consistenza nella preparazione.",
+        istruzioni_adattate=f"Incorporare {scelto} al posto dell'ingrediente originale seguendo i normali tempi di cottura della ricetta."
     )
 
 
