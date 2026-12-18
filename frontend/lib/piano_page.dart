@@ -14,7 +14,7 @@ class _PianoPageState extends State<PianoPage> {
   List membriFamiglia = [];
   bool caricamento = false;
   int giornoSelezionato = 0; // 0 = Lunedì ... 6 = Domenica
-  final Set<String> pastiCucinati = {}; // Traccia i pasti già cucinati nella sessione
+  final Set<String> pastiCucinati = {};
 
   @override
   void initState() {
@@ -27,7 +27,6 @@ class _PianoPageState extends State<PianoPage> {
     await generaPiano();
   }
 
-  // Legge i membri della famiglia per calcolare il fattore di scala S_k = TDEE_k / T*
   Future<void> caricaMembri() async {
     try {
       final res = await http.get(Uri.parse('http://127.0.0.1:8000/utenti'));
@@ -39,30 +38,67 @@ class _PianoPageState extends State<PianoPage> {
     } catch (_) {}
   }
 
-  // Chiama il solutore Google OR-Tools su FastAPI (POST /piano/genera)
-  Future<void> generaPiano() async {
-    setState(() => caricamento = true);
-    try {
-      final res = await http.post(
-        Uri.parse('http://127.0.0.1:8000/piano/genera'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({}),
-      );
-      if (res.statusCode == 200) {
-        setState(() {
-          datiPiano = jsonDecode(res.body);
-          pastiCucinati.clear();
-          caricamento = false;
-        });
-      } else {
-        setState(() => caricamento = false);
+  List<String> _allergeniFamigliaUnificati() {
+    final Set<String> tutti = {};
+    for (final m in membriFamiglia) {
+      final raw = m['allergeni'];
+      if (raw is List) {
+        for (final a in raw) {
+          if (a != null && a.toString().trim().isNotEmpty) {
+            tutti.add(a.toString().trim().toLowerCase());
+          }
+        }
       }
-    } catch (_) {
-      setState(() => caricamento = false);
     }
+    return tutti.toList()..sort();
   }
 
-  // Chiama POST /pasti/{recipe_id}/cucina per scalare gli ingredienti dalla dispensa
+ Future<void> generaPiano() async {
+  setState(() => caricamento = true);
+  try {
+    final res = await http.post(
+      Uri.parse('http://127.0.0.1:8000/piano/genera'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({}),
+    );
+    if (!mounted) return;
+
+    if (res.statusCode == 200) {
+      final nuoviDati = jsonDecode(res.body);
+      setState(() {
+        datiPiano = nuoviDati;
+        pastiCucinati.clear();
+        caricamento = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('✅ Piano aggiornato in ${nuoviDati['tempo_esecuzione_ms'] ?? 0} ms'),
+          duration: const Duration(seconds: 2),
+          backgroundColor: const Color(0xFF10B981),
+        ),
+      );
+    } else {
+      setState(() => caricamento = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('⚠️ Errore backend (${res.statusCode})'),
+          backgroundColor: const Color(0xFFF59E0B),
+        ),
+      );
+    }
+  } catch (e) {
+    if (!mounted) return;
+    setState(() => caricamento = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('❌ Errore connessione: $e'),
+        backgroundColor: const Color(0xFFEF4444),
+      ),
+    );
+  }
+}
+
+
   Future<void> segnaComeCucinato(String chiavePasto, Map<String, dynamic> ricetta) async {
     final int? dbId = ricetta['db_id'];
     final String nomeRicetta = ricetta['nome'] ?? 'Pasto';
@@ -107,7 +143,378 @@ class _PianoPageState extends State<PianoPage> {
     }
   }
 
-  // Calcola il fattore di ripartizione individuale S_k = TDEE_k / T*
+  void _mostraDialogSostituzione(Map<String, dynamic> ricetta) {
+    final int? recipeId = ricetta['db_id'];
+    final List ingredienti = (ricetta['ingredienti'] as List? ?? [])
+        .where((ing) => (ing['nome']?.toString().toLowerCase() ?? '') != 'acqua')
+        .toList();
+
+    if (recipeId == null || ingredienti.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nessun ingrediente sostituibile disponibile per questa ricetta.')),
+      );
+      return;
+    }
+
+    final int numPersone = membriFamiglia.isEmpty ? 1 : membriFamiglia.length;
+    final List<String> allergeniFamiglia = _allergeniFamigliaUnificati();
+
+    int indexScelto = 0;
+    bool invioInCorso = false;
+    Map<String, dynamic>? risultatoApprovato;
+    Map<String, dynamic>? risultatoBloccato;
+    String? erroreRete;
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final ingSelezionato = ingredienti[indexScelto];
+            final String nomeOrig = ingSelezionato['nome']?.toString() ?? '';
+            final double grammiOrig = (ingSelezionato['quantita'] ?? 0).toDouble() * numPersone;
+            final String unitaOrig = ingSelezionato['unita']?.toString() ?? 'g';
+
+            Future<void> inviaRichiesta() async {
+              setModalState(() {
+                invioInCorso = true;
+                risultatoApprovato = null;
+                risultatoBloccato = null;
+                erroreRete = null;
+              });
+
+              try {
+                final url = Uri.parse('http://127.0.0.1:8000/ricette/$recipeId/sostituisci');
+                final res = await http.post(
+                  url,
+                  headers: {'Content-Type': 'application/json'},
+                  body: jsonEncode({
+                    'ingrediente_originale': nomeOrig,
+                    'grammi_originali': grammiOrig > 0 ? grammiOrig : 50.0,
+                    'allergeni_famiglia': allergeniFamiglia,
+                    'contesto_ricetta': ricetta['nome'] ?? 'Ricetta settimanale',
+                  }),
+                );
+
+                final bodyDecoded = jsonDecode(res.body);
+
+                if (res.statusCode == 200) {
+                  setModalState(() {
+                    risultatoApprovato = Map<String, dynamic>.from(bodyDecoded);
+                    invioInCorso = false;
+                  });
+                } else if (res.statusCode == 422 && bodyDecoded is Map && bodyDecoded['detail'] is Map) {
+                  setModalState(() {
+                    risultatoBloccato = Map<String, dynamic>.from(bodyDecoded['detail']);
+                    invioInCorso = false;
+                  });
+                } else {
+                  setModalState(() {
+                    erroreRete = 'Risposta inattesa dal backend (${res.statusCode}):${res.body}';
+                    invioInCorso = false;
+                  });
+                }
+              } catch (e) {
+                setModalState(() {
+                  erroreRete = 'Errore di connessione al server FastAPI. Verifica che sia avviato.';
+                  invioInCorso = false;
+                });
+              }
+            }
+
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0284C7).withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.swap_horiz_rounded, color: Color(0xFF0284C7), size: 22),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Sostituisci Ingrediente (AI Safety)',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Color(0xFF0F172A)),
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 480,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Ricetta: ${ricetta['nome'] ?? ''}',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<int>(
+                        value: indexScelto,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: 'Scegli ingrediente da sostituire',
+                          filled: true,
+                          fillColor: const Color(0xFFF8FAFC),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                          ),
+                        ),
+                        items: List.generate(ingredienti.length, (i) {
+                          final ing = ingredienti[i];
+                          final double q = (ing['quantita'] ?? 0).toDouble() * numPersone;
+                          return DropdownMenuItem(
+                            value: i,
+                            child: Text(
+                              '${ing['nome']} (${q.round()}${ing['unita'] ?? 'g'})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          );
+                        }),
+                        onChanged: invioInCorso
+                            ? null
+                            : (val) {
+                                if (val != null) {
+                                  setModalState(() {
+                                    indexScelto = val;
+                                    risultatoApprovato = null;
+                                    risultatoBloccato = null;
+                                    erroreRete = null;
+                                  });
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: allergeniFamiglia.isEmpty ? const Color(0xFFF1F5F9) : const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: allergeniFamiglia.isEmpty ? const Color(0xFFE2E8F0) : const Color(0xFFFECACA),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.verified_user_rounded,
+                              size: 16,
+                              color: allergeniFamiglia.isEmpty ? const Color(0xFF64748B) : const Color(0xFFDC2626),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                allergeniFamiglia.isEmpty
+                                    ? 'Nessun allergene familiare attivo.'
+                                    : 'Hard Constraint attivi: ${allergeniFamiglia.join(', ')}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: allergeniFamiglia.isEmpty ? const Color(0xFF475569) : const Color(0xFF991B1B),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (invioInCorso) ...[
+                        const SizedBox(height: 18),
+                        const Center(
+                          child: Column(
+                            children: [
+                              CircularProgressIndicator(),
+                              SizedBox(height: 8),
+                              Text(
+                                'Controllo Cache Redis • AI • AllergenValidator...',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (erroreRete != null) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFFCD34D)),
+                          ),
+                          child: Text(
+                            erroreRete!,
+                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF92400E)),
+                          ),
+                        ),
+                      ],
+                      if (risultatoApprovato != null) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFF6EE7B7)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.check_circle, color: Color(0xFF059669), size: 18),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'APPROVATO',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF065F46),
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: (risultatoApprovato!['from_cache'] == true)
+                                          ? const Color(0xFFE0F2FE)
+                                          : const Color(0xFFD1FAE5),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      (risultatoApprovato!['from_cache'] == true)
+                                          ? '⚡ CACHE REDIS (HIT)'
+                                          : '🤖 LLM + DB USDA',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        color: (risultatoApprovato!['from_cache'] == true)
+                                            ? const Color(0xFF0369A1)
+                                            : const Color(0xFF047857),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Sostituisci ${grammiOrig.round()}$unitaOrig di "$nomeOrig" con:',
+                                style: const TextStyle(fontSize: 12.5, color: Color(0xFF065F46)),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${risultatoApprovato!['grammi_equivalenti']}g di${risultatoApprovato!['ingrediente_sostituto']}',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Target kcal: ${risultatoApprovato!['kcal_target']} kcal • Scostamento macro: ${risultatoApprovato!['scostamento_macro_percentuale']}%',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF047857)),
+                              ),
+                              if (risultatoApprovato!['richiede_riallineamento_milp'] == true) ...[
+                                const SizedBox(height: 6),
+                                const Text(
+                                  '⚠️ Scostamento > ±5%: consigliato rigenerare il piano per riallineare i pasti successivi.',
+                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFB45309)),
+                                ),
+                              ],
+                              const Divider(height: 18, color: Color(0xFFA7F3D0)),
+                              Text(
+                                'Istruzioni adattate:\n${risultatoApprovato!['istruzioni_adattate'] ?? ''}',
+                                style: const TextStyle(fontSize: 12, color: Color(0xFF064E3B)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (risultatoBloccato != null) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFFCA5A5)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Row(
+                                children: [
+                                  Icon(Icons.block_rounded, color: Color(0xFFDC2626), size: 18),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'BLOCCATO PER SICUREZZA',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF991B1B),
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                risultatoBloccato!['motivo_blocco'] ?? 'Allergene rilevato dal Safety Gate.',
+                                style: const TextStyle(fontSize: 12.5, color: Color(0xFF7F1D1D), fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Chiudi', style: TextStyle(color: Color(0xFF64748B))),
+                ),
+                FilledButton.icon(
+                  onPressed: invioInCorso ? null : inviaRichiesta,
+                  icon: const Icon(Icons.security_rounded, size: 16),
+                  label: const Text('Chiedi sostituto sicuro', style: TextStyle(fontWeight: FontWeight.bold)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF0284C7),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   double _fattoreScalaMembro(Map<String, dynamic> membro) {
     if (membriFamiglia.isEmpty) return 1.0;
     final double tdeeTotale = membriFamiglia.fold(0.0, (sum, m) => sum + (m['tdee_kcal'] ?? 0));
@@ -125,163 +532,168 @@ class _PianoPageState extends State<PianoPage> {
         giorni.isNotEmpty && giornoSelezionato < giorni.length ? giorni[giornoSelezionato] : null;
 
     return Scaffold(
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 920),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // HEADER
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF10B981).withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(10),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 920),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // HEADER RESPONSIVE
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF10B981).withOpacity(0.15),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(Icons.calendar_month_rounded, color: Color(0xFF10B981), size: 22),
                               ),
-                              child: const Icon(Icons.calendar_month_rounded, color: Color(0xFF10B981), size: 22),
-                            ),
-                            const SizedBox(width: 10),
-                            const Text(
-                              'Piano Settimanale',
-                              style: TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF0F172A),
-                                letterSpacing: -0.5,
+                              const SizedBox(width: 10),
+                              const Flexible(
+                                child: Text(
+                                  'Piano Settimanale',
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF0F172A),
+                                    letterSpacing: -0.5,
+                                  ),
+                                ),
                               ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            datiPiano == null
+                                ? 'Ottimizzazione 7 giorni con Google OR-Tools'
+                                : 'Generato in ${tempoMs.toStringAsFixed(1)} ms • $modalita',
+                            style: const TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
+                          ),
+                        ],
+                      ),
+                      FilledButton.icon(
+                        onPressed: caricamento ? null : generaPiano,
+                        icon: const Icon(Icons.auto_awesome, size: 18),
+                        label: const Text('Rigenera Piano', style: TextStyle(fontWeight: FontWeight.bold)),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  // BANNER CONSTRAINT RELAXATION
+                  if (datiPiano != null && modalita != 'strict') ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFCD34D)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.info_outline, color: Color(0xFFD97706), size: 20),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Constraint Relaxation attiva: la dispensa non copriva tutti i pasti, il solutore ha ampliato la tolleranza calorica (±10%) e aggiornato la Lista Spesa.',
+                              style: TextStyle(fontSize: 12, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          datiPiano == null
-                              ? 'Ottimizzazione 7 giorni con Google OR-Tools'
-                              : 'Generato in ${tempoMs.toStringAsFixed(1)} ms • Modalità: $modalita',
-                          style: const TextStyle(color: Color(0xFF64748B), fontSize: 14),
-                        ),
-                      ],
-                    ),
-                    FilledButton.icon(
-                      onPressed: caricamento ? null : generaPiano,
-                      icon: const Icon(Icons.auto_awesome, size: 18),
-                      label: const Text('Rigenera Piano', style: TextStyle(fontWeight: FontWeight.bold)),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF10B981),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ],
                       ),
                     ),
                   ],
-                ),
 
-                // BANNER AVVISO CONSTRAINT RELAXATION (Se la dispensa era vuota/insufficiente)
-                if (datiPiano != null && modalita != 'strict') ...[
                   const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFFCD34D)),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.info_outline, color: Color(0xFFD97706), size: 20),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Constraint Relaxation attiva: la dispensa non copriva tutti i pasti, il solutore ha ampliato la tolleranza calorica (±10%) e aggiornato la Lista Spesa.',
-                            style: TextStyle(fontSize: 12.5, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
 
-                const SizedBox(height: 16),
-
-                // SELETTORE GIORNI DELLA SETTIMANA (Lunedì -> Domenica)
-                if (giorni.isNotEmpty)
-                  SizedBox(
-                    height: 44,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: giorni.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final g = giorni[index];
-                        final bool attivo = index == giornoSelezionato;
-                        return ChoiceChip(
-                          label: Text(g['giorno_nome'] ?? 'Giorno ${index + 1}'),
-                          selected: attivo,
-                          selectedColor: const Color(0xFF0F172A),
-                          backgroundColor: Colors.white,
-                          side: BorderSide(color: attivo ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0)),
-                          labelStyle: TextStyle(
-                            color: attivo ? Colors.white : const Color(0xFF334155),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                          onSelected: (_) => setState(() => giornoSelezionato = index),
-                        );
-                      },
-                    ),
-                  ),
-
-                const SizedBox(height: 16),
-
-                // RIEPILOGO CALORICO DEL GIORNO SELEZIONATO
-                if (giornoCorrente != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _statGiorno('Calorie Giorno', '${(giornoCorrente['kcal_totali'] ?? 0).round()} kcal', const Color(0xFF0F172A)),
-                        _statGiorno('Proteine', '${giornoCorrente['macro_totali']?['proteine_g'] ?? 0} g', const Color(0xFF0284C7)),
-                        _statGiorno('Carboidrati', '${giornoCorrente['macro_totali']?['carboidrati_g'] ?? 0} g', const Color(0xFFD97706)),
-                        _statGiorno('Grassi', '${giornoCorrente['macro_totali']?['grassi_g'] ?? 0} g', const Color(0xFF059669)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                ],
-
-                // ELENCO DEI 3 PASTI DEL GIORNO (Colazione, Pranzo, Cena)
-                Expanded(
-                  child: caricamento
-                      ? const Center(child: CircularProgressIndicator())
-                      : giornoCorrente == null
-                          ? const Center(child: Text('Nessun piano disponibile. Clicca su "Rigenera Piano".'))
-                          : ListView(
-                              padding: const EdgeInsets.only(bottom: 20),
-                              children: [
-                                _cardPasto('colazione', '🌅 COLAZIONE', giornoCorrente['pasti']?['colazione']),
-                                const SizedBox(height: 12),
-                                _cardPasto('pranzo', '☀️ PRANZO', giornoCorrente['pasti']?['pranzo']),
-                                const SizedBox(height: 12),
-                                _cardPasto('cena', '🌙 CENA', giornoCorrente['pasti']?['cena']),
-                              ],
+                  // SELETTORE GIORNI
+                  if (giorni.isNotEmpty)
+                    SizedBox(
+                      height: 42,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: giorni.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, index) {
+                          final g = giorni[index];
+                          final bool attivo = index == giornoSelezionato;
+                          return ChoiceChip(
+                            label: Text(g['giorno_nome'] ?? 'Giorno ${index + 1}'),
+                            selected: attivo,
+                            selectedColor: const Color(0xFF0F172A),
+                            backgroundColor: Colors.white,
+                            side: BorderSide(color: attivo ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0)),
+                            labelStyle: TextStyle(
+                              color: attivo ? Colors.white : const Color(0xFF334155),
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
                             ),
-                ),
-              ],
+                            onSelected: (_) => setState(() => giornoSelezionato = index),
+                          );
+                        },
+                      ),
+                    ),
+
+                  const SizedBox(height: 14),
+
+                  // RIEPILOGO CALORICO DEL GIORNO
+                  if (giornoCorrente != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        children: [
+                          _statGiorno('Calorie', '${(giornoCorrente['kcal_totali'] ?? 0).round()} kcal', const Color(0xFF0F172A)), _statGiorno('Proteine', '${giornoCorrente['macro_totali']?['proteine_g'] ?? 0} g', const Color(0xFF0284C7)),
+                          _statGiorno('Carbo', '${giornoCorrente['macro_totali']?['carboidrati_g'] ?? 0} g', const Color(0xFFD97706)), _statGiorno('Grassi', '${giornoCorrente['macro_totali']?['grassi_g'] ?? 0} g', const Color(0xFF059669)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+
+                  // ELENCO DEI 3 PASTI
+                  Expanded(
+                    child: caricamento
+                        ? const Center(child: CircularProgressIndicator())
+                        : giornoCorrente == null
+                            ? const Center(child: Text('Nessun piano disponibile. Clicca su "Rigenera Piano".'))
+                            : ListView(
+                                padding: const EdgeInsets.only(bottom: 20),
+                                children: [
+                                  _cardPasto('colazione', '🌅 COLAZIONE', giornoCorrente['pasti']?['colazione']),
+                                  const SizedBox(height: 12),
+                                  _cardPasto('pranzo', '☀️ PRANZO', giornoCorrente['pasti']?['pranzo']),
+                                  const SizedBox(height: 12),
+                                  _cardPasto('cena', '🌙 CENA', giornoCorrente['pasti']?['cena']),
+                                ],
+                              ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -290,12 +702,17 @@ class _PianoPageState extends State<PianoPage> {
   }
 
   Widget _statGiorno(String label, String val, Color col) {
-    return Column(
-      children: [
-        Text(val, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: col)),
-        const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
-      ],
+    return Expanded(
+      child: Column(
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(val, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: col)),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+        ],
+      ),
     );
   }
 
@@ -308,7 +725,7 @@ class _PianoPageState extends State<PianoPage> {
     final int numPersone = membriFamiglia.isEmpty ? 1 : membriFamiglia.length;
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -320,49 +737,58 @@ class _PianoPageState extends State<PianoPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Intestazione Pasto + Tasto "Segna come Cucinato"
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          // Intestazione pasto in Column (niente testo schiacciato in verticale!)
+          Text(
+            etichettaCategoria,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF10B981),
+              letterSpacing: 0.6,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            ricetta['nome'] ?? '',
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${(ricetta['kcal'] ?? 0).round()} kcal/porzione  •  P: ${ricetta['macro']?['proteine_g']}g  C: ${ricetta['macro']?['carboidrati_g']}g  G:${ricetta['macro']?['grassi_g']}g',
+            style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: 12),
+
+          // Pulsanti sotto il titolo con Wrap (vanno a capo se serve)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      etichettaCategoria,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF10B981),
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      ricetta['nome'] ?? '',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${(ricetta['kcal'] ?? 0).round()} kcal/porzione  •  P: ${ricetta['macro']?['proteine_g']}g  C: ${ricetta['macro']?['carboidrati_g']}g  G: ${ricetta['macro']?['grassi_g']}g',
-                      style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-                    ),
-                  ],
+              OutlinedButton.icon(
+                onPressed: () => _mostraDialogSostituzione(ricetta),
+                icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                label: const Text('Sostituisci ingrediente', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF0284C7),
+                  side: const BorderSide(color: Color(0xFFBAE6FD)),
+                  backgroundColor: const Color(0xFFF0F9FF),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
               ),
-              const SizedBox(width: 12),
               giaCucinato
                   ? Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         color: const Color(0xFFD1FAE5),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.check_circle, color: Color(0xFF059669), size: 18),
                           SizedBox(width: 6),
@@ -373,11 +799,11 @@ class _PianoPageState extends State<PianoPage> {
                   : FilledButton.icon(
                       onPressed: () => segnaComeCucinato(chiavePasto, ricetta),
                       icon: const Icon(Icons.restaurant_menu, size: 16),
-                      label: const Text('Segna come Cucinato', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                      label: const Text('Segna come Cucinato', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFF0F172A),
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
@@ -386,9 +812,8 @@ class _PianoPageState extends State<PianoPage> {
 
           const Divider(height: 22, color: Color(0xFFF1F5F9)),
 
-          // Ingredienti totali per la famiglia
           Text(
-            'Ingredienti totali ($numPersone ${numPersone == 1 ? 'persona' : 'persone'}):',
+            'Ingredienti totali ($numPersone${numPersone == 1 ? 'persona' : 'persone'}):',
             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
           ),
           const SizedBox(height: 8),
@@ -405,14 +830,13 @@ class _PianoPageState extends State<PianoPage> {
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: Text(
-                  '${ing['nome']}: ${qtaTotale.round()} ${ing['unita']}',
+                  '${ing['nome']}: ${qtaTotale.round()}${ing['unita']}',
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
                 ),
               );
             }).toList(),
           ),
 
-          // Ripartizione porzioni individuali per ciascun membro della famiglia (S_k = TDEE_k / T*)
           if (membriFamiglia.length > 1) ...[
             const SizedBox(height: 14),
             Container(
@@ -426,7 +850,7 @@ class _PianoPageState extends State<PianoPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Porzionatura Individuale (scalata sul TDEE di ciascun membro):',
+                    'Porzionatura Individuale (scalata sul TDEE):',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF166534)),
                   ),
                   const SizedBox(height: 6),
@@ -444,7 +868,7 @@ class _PianoPageState extends State<PianoPage> {
                     return Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
-                        '• ${m['nome']} (${(sk * 100).round()}% • ~$kcalMembro kcal): $dettagliGrammi',
+                        '• ${m['nome']} (${(sk * 100).round()}% • ~$kcalMembro kcal):$dettagliGrammi',
                         style: const TextStyle(fontSize: 12, color: Color(0xFF14532D)),
                       ),
                     );
