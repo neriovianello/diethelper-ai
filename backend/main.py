@@ -8,6 +8,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+import random
+from solver import (
+    _scala_ricetta,
+    calcola_lista_spesa_differenziale,
+    converti_unita,
+    genera_piano_settimanale,
+    normalizza_allergeni,
+    normalizza_nome_ingrediente,
+)
+
+
 import models
 from ai_safety import (
     SostituzioneRequest,
@@ -80,9 +91,10 @@ class WasteLogResponse(BaseModel):
 
 
 class PianoGeneraRequest(BaseModel):
-    target_kcal_giornaliero: Optional[float] = Field(default=None, gt=500, le=6000)
+    target_kcal_giornaliero: Optional[float] = Field(default=None, gt=500, le=15000)
     allergeni_extra: Optional[List[str]] = Field(default=None)
     num_persone: Optional[int] = Field(default=None, ge=1, le=20)
+
 
 
 def _item_to_response(item: models.InventoryItem) -> DispensaResponse:
@@ -136,7 +148,7 @@ def _prepara_contesto_db(db: Session) -> Dict[str, Any]:
         for item in items_db
     ]
 
-    # 3. Profili famiglia (TDEE medio e unione di tutti gli allergeni)
+        # 3. Profili famiglia (TDEE TOTALE della famiglia e unione di tutti gli allergeni)
     utenti_db = db.query(models.User).all()
     num_persone = len(utenti_db) if utenti_db else 1
     if utenti_db:
@@ -149,9 +161,10 @@ def _prepara_contesto_db(db: Session) -> Dict[str, Any]:
             )
             for u in utenti_db
         ]
-        target_kcal = round(sum(tdee_lista) / len(tdee_lista), 1)
+        target_kcal = round(sum(tdee_lista), 1)  # SOMMA reale della famiglia (T*)
     else:
         target_kcal = 1800.0
+
 
     allergeni_famiglia: List[str] = []
     for u in utenti_db:
@@ -362,7 +375,7 @@ def get_lista_spesa(db: Session = Depends(get_db)):
     lista_spesa = calcola_lista_spesa_differenziale(
         piano_settimanale=ULTIMO_PIANO_CACHE["piano_settimanale"],
         dispensa=ctx["dispensa"],
-        num_persone=num_persone,
+        num_persone=1,
     )
 
     return {
@@ -370,6 +383,87 @@ def get_lista_spesa(db: Session = Depends(get_db)):
         "num_persone": num_persone,
         "lista_spesa": lista_spesa,
     }
+
+class SostituisciRicettaPianoRequest(BaseModel):
+    giorno_numero: int = Field(..., ge=1, le=7)
+    categoria: str = Field(..., pattern="^(colazione|pranzo|cena)$")
+
+
+@app.post("/piano/sostituisci-ricetta", tags=["Piano & Spesa"])
+def sostituisci_ricetta_nel_piano(
+    payload: SostituisciRicettaPianoRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Sostituisce una singola ricetta nel piano settimanale corrente con un'altra
+    sicura (senza allergeni della famiglia) della stessa categoria, scalata
+    sulle stesse calorie. Aggiorna anche la cache usata da GET /spesa.
+    """
+    if "piano_settimanale" not in ULTIMO_PIANO_CACHE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Nessun piano attivo. Genera prima il piano settimanale.",
+        )
+
+    piano = ULTIMO_PIANO_CACHE["piano_settimanale"]
+    idx_giorno = payload.giorno_numero - 1
+    giorno = piano[idx_giorno]
+    ricetta_attuale = giorno["pasti"].get(payload.categoria)
+
+    if not ricetta_attuale:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Nessuna ricetta trovata per {payload.categoria} nel giorno {payload.giorno_numero}.",
+        )
+
+    ctx = _prepara_contesto_db(db)
+    allergeni_set = normalizza_allergeni(ctx["allergeni_famiglia"])
+    id_attuale = ricetta_attuale.get("db_id")
+
+    # Trova tutte le ricette sicure della stessa categoria diverse da quella attuale
+    candidate = [
+        r for r in ctx["ricette"]
+        if r.get("categoria") == payload.categoria
+        and r.get("db_id") != id_attuale
+        and not (normalizza_allergeni(r.get("allergeni", [])) & allergeni_set)
+    ]
+
+    if not candidate:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Nessun'altra ricetta sicura disponibile per '{payload.categoria}'.",
+        )
+
+    # Sceglie un'alternativa a caso e la scala sulle calorie della ricetta sostituita
+    nuova_base = random.choice(candidate)
+    kcal_target_pasto = float(ricetta_attuale.get("kcal", nuova_base["kcal"]))
+    kcal_base = float(nuova_base["kcal"])
+    fattore = kcal_target_pasto / kcal_base if kcal_base > 0 else 1.0
+    nuova_scalata = _scala_ricetta(nuova_base, fattore)
+
+    # Aggiorna il giorno nel piano in cache
+    giorno["pasti"][payload.categoria] = nuova_scalata
+
+    pasti_g = giorno["pasti"]
+    kcal_g = sum(float(pasti_g[c]["kcal"]) for c in ("colazione", "pranzo", "cena"))
+    prot_g = sum(float(pasti_g[c]["macro"]["proteine_g"]) for c in ("colazione", "pranzo", "cena"))
+    carb_g = sum(float(pasti_g[c]["macro"]["carboidrati_g"]) for c in ("colazione", "pranzo", "cena"))
+    gras_g = sum(float(pasti_g[c]["macro"]["grassi_g"]) for c in ("colazione", "pranzo", "cena"))
+
+    giorno["kcal_totali"] = round(kcal_g, 1)
+    giorno["scostamento_kcal"] = round(kcal_g - float(ctx["target_kcal"]), 1)
+    giorno["macro_totali"] = {
+        "proteine_g": round(prot_g, 1),
+        "carboidrati_g": round(carb_g, 1),
+        "grassi_g": round(gras_g, 1),
+    }
+
+    return {
+        "stato": "ok",
+        "giorno_aggiornato": giorno,
+        "nuova_ricetta": nuova_scalata,
+    }
+
 
 class CucinaPastoRequest(BaseModel):
     num_persone: int = Field(default=1, ge=1, le=20)
@@ -519,11 +613,12 @@ def completa_spesa(
             ULTIMO_PIANO_CACHE["piano_settimanale"] = risultato["piano_settimanale"]
             ULTIMO_PIANO_CACHE["num_persone"] = ctx["num_persone"]
 
-        lista_spesa = calcola_lista_spesa_differenziale(
+            lista_spesa = calcola_lista_spesa_differenziale(
             piano_settimanale=ULTIMO_PIANO_CACHE["piano_settimanale"],
             dispensa=ctx["dispensa"],
-            num_persone=ULTIMO_PIANO_CACHE.get("num_persone", ctx["num_persone"]),
+            num_persone=1,  
         )
+
         for item in lista_spesa:
             articoli_da_caricare.append(
                 {

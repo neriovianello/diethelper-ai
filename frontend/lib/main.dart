@@ -47,17 +47,26 @@ class MenuPrincipale extends StatefulWidget {
 class _MenuPrincipaleState extends State<MenuPrincipale> {
   int schedaAttuale = 0;
 
-  final List<Widget> pagine = const [
-    DispensaPage(),
-    PianoPage(),
-    SpesaPage(),
-    ProfiloPage(),
+  final GlobalKey<_DispensaPageState> _dispensaKey =
+      GlobalKey<_DispensaPageState>();
+
+  late final List<Widget> pagine = [
+    DispensaPage(key: _dispensaKey),
+    const PianoPage(),
+    const SpesaPage(),
+    const ProfiloPage(),
   ];
+
+
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: pagine[schedaAttuale],
+        return Scaffold(
+      body: IndexedStack(
+        index: schedaAttuale,
+        children: pagine,
+      ),
+
       // MENU FLUTTUANTE MODERNO IN BASSO (4 SCHEDE)
       bottomNavigationBar: SafeArea(
         child: Padding(
@@ -126,8 +135,15 @@ class _MenuPrincipaleState extends State<MenuPrincipale> {
     const emerald = Color(0xFF10B981);
 
     return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => schedaAttuale = indice),
+            child: GestureDetector(
+        onTap: () {
+          setState(() => schedaAttuale = indice);
+          if (indice == 0) {
+            _dispensaKey.currentState?.caricaDispensa();
+          }
+        },
+
+
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,

@@ -143,6 +143,58 @@ class _PianoPageState extends State<PianoPage> {
     }
   }
 
+  Future<void> sostituisciRicetta(String categoria) async {
+    final String chiavePasto = 'g${giornoSelezionato}_$categoria';
+    try {
+      final res = await http.post(
+        Uri.parse('http://127.0.0.1:8000/piano/sostituisci-ricetta'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'giorno_numero': giornoSelezionato + 1,
+          'categoria': categoria,
+        }),
+      );
+
+      if (!mounted) return;
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        final Map<String, dynamic> giornoAggiornato =
+            Map<String, dynamic>.from(data['giorno_aggiornato']);
+        final String nomeNuova = data['nuova_ricetta']?['nome'] ?? 'Nuova ricetta';
+
+        setState(() {
+          datiPiano!['piano_settimanale'][giornoSelezionato] = giornoAggiornato;
+          pastiCucinati.remove(chiavePasto);
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('🔄 Ricetta sostituita con: "$nomeNuova"'),
+            duration: const Duration(seconds: 2),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      } else {
+        final err = jsonDecode(res.body);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('⚠️ ${err['detail'] ?? 'Errore durante la sostituzione'}'),
+            backgroundColor: const Color(0xFFF59E0B),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('❌ Errore connessione: $e'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    }
+  }
+
   void _mostraDialogSostituzione(Map<String, dynamic> ricetta) {
     final int? recipeId = ricetta['db_id'];
     final List ingredienti = (ricetta['ingredienti'] as List? ?? [])
@@ -763,7 +815,7 @@ class _PianoPageState extends State<PianoPage> {
           ),
           const SizedBox(height: 12),
 
-          // Pulsanti sotto il titolo con Wrap (vanno a capo se serve)
+                    // Pulsanti sotto il titolo con Wrap (vanno a capo se serve)
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -776,6 +828,18 @@ class _PianoPageState extends State<PianoPage> {
                   foregroundColor: const Color(0xFF0284C7),
                   side: const BorderSide(color: Color(0xFFBAE6FD)),
                   backgroundColor: const Color(0xFFF0F9FF),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => sostituisciRicetta(categoria),
+                icon: const Icon(Icons.shuffle_rounded, size: 16),
+                label: const Text('Cambia ricetta', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF7C3AED),
+                  side: const BorderSide(color: Color(0xFFDDD6FE)),
+                  backgroundColor: const Color(0xFFF5F3FF),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
@@ -810,6 +874,7 @@ class _PianoPageState extends State<PianoPage> {
             ],
           ),
 
+
           const Divider(height: 22, color: Color(0xFFF1F5F9)),
 
           Text(
@@ -821,7 +886,7 @@ class _PianoPageState extends State<PianoPage> {
             spacing: 8,
             runSpacing: 6,
             children: ingredienti.map((ing) {
-              final double qtaTotale = (ing['quantita'] ?? 0).toDouble() * numPersone;
+              final double qtaTotale = (ing['quantita'] ?? 0).toDouble();
               return Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
@@ -856,11 +921,11 @@ class _PianoPageState extends State<PianoPage> {
                   const SizedBox(height: 6),
                   ...membriFamiglia.map((m) {
                     final double sk = _fattoreScalaMembro(m);
-                    final int kcalMembro = ((ricetta['kcal'] ?? 0).toDouble() * numPersone * sk).round();
+                    final int kcalMembro = ((ricetta['kcal'] ?? 0).toDouble()* sk).round();
                     final String dettagliGrammi = ingredienti
                         .where((ing) => ing['nome'] != 'acqua')
                         .map((ing) {
-                          final g = ((ing['quantita'] ?? 0).toDouble() * numPersone * sk).round();
+                          final g = ((ing['quantita'] ?? 0).toDouble() * sk).round();
                           return '${ing['nome']} $g${ing['unita']}';
                         })
                         .join(', ');

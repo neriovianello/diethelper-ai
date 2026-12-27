@@ -537,6 +537,27 @@ def calcola_lista_spesa_differenziale(
 
     return lista_spesa
 
+def _scala_ricetta(ricetta: Dict[str, Any], fattore: float) -> Dict[str, Any]:
+    """Crea una copia della ricetta con calorie, macro e grammature scalate."""
+    nuova = dict(ricetta)
+    nuova["kcal"] = round(float(ricetta["kcal"]) * fattore, 1)
+    nuova["fattore_scala"] = round(fattore, 3)
+
+    macro = ricetta.get("macro", {})
+    nuova["macro"] = {
+        "proteine_g": round(float(macro.get("proteine_g", 0.0)) * fattore, 1),
+        "carboidrati_g": round(float(macro.get("carboidrati_g", 0.0)) * fattore, 1),
+        "grassi_g": round(float(macro.get("grassi_g", 0.0)) * fattore, 1),
+    }
+
+    nuovi_ing = []
+    for ing in ricetta.get("ingredienti", []):
+        ing_copia = dict(ing)
+        ing_copia["quantita"] = round(float(ing["quantita"]) * fattore, 1)
+        nuovi_ing.append(ing_copia)
+    nuova["ingredienti"] = nuovi_ing
+    return nuova
+
 
 def genera_piano_settimanale(
     target_kcal_giornaliero: float = 1500.0,
@@ -582,57 +603,87 @@ def genera_piano_settimanale(
     }
     ricette_con_dispensa = sum(1 for v in punteggi_dispensa.values() if v > 0)
 
-    # (3) Risoluzione a cascata con Constraint Relaxation (zero crash)
+        # Target interno compatibile con le ricette base (1 porzione ≈ 1200–1500 kcal)
+    media_col = sum(float(r["kcal"]) for r in ricette_per_cat["colazione"]) / len(ricette_per_cat["colazione"])
+    media_pra = sum(float(r["kcal"]) for r in ricette_per_cat["pranzo"]) / len(ricette_per_cat["pranzo"])
+    media_cen = sum(float(r["kcal"]) for r in ricette_per_cat["cena"]) / len(ricette_per_cat["cena"])
+    kcal_base_media = media_col + media_pra + media_cen
+
+    # Se il target familiare è maggiore delle porzioni base, OR-Tools sceglie vicino alla media base
+    # e poi scaliamo le porzioni al target esatto T*
+    target_solver = int(round(min(target_kcal, kcal_base_media)))
+
+        # (3) Risoluzione a cascata con Constraint Relaxation (zero crash)
     modalita_risoluzione = "strict"
     piano_grezzo = None
 
-    # Livello 1: Strict (se la dispensa è sufficientemente fornita)
     if ricette_con_dispensa >= 6:
         piano_grezzo = _risolvi_modello_cpsat(
             ricette_per_cat=ricette_per_cat,
             punteggi_dispensa=punteggi_dispensa,
-            target_kcal=target_kcal,
-            tolleranza_kcal_pct=0.05,
+            target_kcal=target_solver,
+            tolleranza_kcal_pct=0.10,
             max_ripetizioni_settimana=2,
             min_pasti_con_dispensa=min(7, ricette_con_dispensa),
-            timeout_sec=0.12,
+            timeout_sec=0.5,
         )
 
-    # Livello 2: Constraint Relaxation (+/- 10% tolleranza calorica, nessun vincolo minimo dispensa)
     if piano_grezzo is None:
         modalita_risoluzione = "constraint_relaxation_10pct"
         piano_grezzo = _risolvi_modello_cpsat(
             ricette_per_cat=ricette_per_cat,
             punteggi_dispensa=punteggi_dispensa,
-            target_kcal=target_kcal,
-            tolleranza_kcal_pct=0.10,
+            target_kcal=target_solver,
+            tolleranza_kcal_pct=0.15,
             max_ripetizioni_settimana=2,
             min_pasti_con_dispensa=0,
-            timeout_sec=0.12,
+            timeout_sec=0.5,
         )
 
-    # Livello 3: Paracadute Best-Effort senza bounds rigidi (se target estremo o molti allergeni)
     if piano_grezzo is None:
         modalita_risoluzione = "constraint_relaxation_best_effort"
         piano_grezzo = _risolvi_modello_cpsat(
             ricette_per_cat=ricette_per_cat,
             punteggi_dispensa=punteggi_dispensa,
-            target_kcal=target_kcal,
+            target_kcal=target_solver,
             tolleranza_kcal_pct=None,
             max_ripetizioni_settimana=3,
             min_pasti_con_dispensa=0,
-            timeout_sec=0.12,
+            timeout_sec=1.0,
         )
+
+    # Livello 4: paracadute anti-crash garantito se OR-Tools va in timeout
+    if piano_grezzo is None:
+        modalita_risoluzione = "constraint_relaxation_fallback"
+        piano_grezzo = {}
+        for d in range(7):
+            piano_grezzo[d] = {}
+            for cat in CATEGORIE_PASTO:
+                lista_cat = sorted(
+                    ricette_per_cat[cat],
+                    key=lambda r: punteggi_dispensa.get(r["id"], 0),
+                    reverse=True,
+                )
+                piano_grezzo[d][cat] = lista_cat[d % len(lista_cat)]
+
 
     giorni_output: List[Dict[str, Any]] = []
     tot_kcal_settimana = 0.0
 
     for d in range(7):
-        pasti_giorno = piano_grezzo[d]
-        kcal_g = sum(float(pasti_giorno[c]["kcal"]) for c in CATEGORIE_PASTO)
-        prot_g = sum(float(pasti_giorno[c]["macro"]["proteine_g"]) for c in CATEGORIE_PASTO)
-        carb_g = sum(float(pasti_giorno[c]["macro"]["carboidrati_g"]) for c in CATEGORIE_PASTO)
-        gras_g = sum(float(pasti_giorno[c]["macro"]["grassi_g"]) for c in CATEGORIE_PASTO)
+        pasti_base = piano_grezzo[d]
+        kcal_base_g = sum(float(pasti_base[c]["kcal"]) for c in CATEGORIE_PASTO)
+        fattore_scala = target_kcal / kcal_base_g if kcal_base_g > 0 else 1.0
+
+        pasti_scalati = {
+            c: _scala_ricetta(pasti_base[c], fattore_scala)
+            for c in CATEGORIE_PASTO
+        }
+
+        kcal_g = sum(float(pasti_scalati[c]["kcal"]) for c in CATEGORIE_PASTO)
+        prot_g = sum(float(pasti_scalati[c]["macro"]["proteine_g"]) for c in CATEGORIE_PASTO)
+        carb_g = sum(float(pasti_scalati[c]["macro"]["carboidrati_g"]) for c in CATEGORIE_PASTO)
+        gras_g = sum(float(pasti_scalati[c]["macro"]["grassi_g"]) for c in CATEGORIE_PASTO)
         tot_kcal_settimana += kcal_g
 
         giorni_output.append(
@@ -641,23 +692,25 @@ def genera_piano_settimanale(
                 "giorno_nome": GIORNI_SETTIMANA[d],
                 "kcal_totali": round(kcal_g, 1),
                 "scostamento_kcal": round(kcal_g - target_kcal, 1),
+                "fattore_scala_giorno": round(fattore_scala, 3),
                 "macro_totali": {
                     "proteine_g": round(prot_g, 1),
                     "carboidrati_g": round(carb_g, 1),
                     "grassi_g": round(gras_g, 1),
                 },
                 "pasti": {
-                    "colazione": pasti_giorno["colazione"],
-                    "pranzo": pasti_giorno["pranzo"],
-                    "cena": pasti_giorno["cena"],
+                    "colazione": pasti_scalati["colazione"],
+                    "pranzo": pasti_scalati["pranzo"],
+                    "cena": pasti_scalati["cena"],
                 },
             }
         )
 
+    # num_persone=1 perché le ricette in giorni_output sono già scalate per tutta la famiglia
     lista_spesa = calcola_lista_spesa_differenziale(
         piano_settimanale=giorni_output,
         dispensa=dispensa,
-        num_persone=num_persone,
+        num_persone=1,
         data_riferimento=ref_date,
     )
 
@@ -682,6 +735,7 @@ def genera_piano_settimanale(
         "piano_settimanale": giorni_output,
         "lista_spesa": lista_spesa,
     }
+
 
 
 if __name__ == "__main__":

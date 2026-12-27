@@ -46,14 +46,15 @@ class _SpesaPageState extends State<SpesaPage> {
   }
 
   Future<void> completaSpesa() async {
-    final selezionati = articoli
+        final selezionati = articoli
         .where((a) => articoliSpuntati.contains(a['ingrediente'].toString()))
         .map((a) => {
-              'nome': a['ingrediente'],
-              'quantita': a['quantita_da_acquistare'],
+              'ingrediente': a['ingrediente'],
+              'quantita_da_acquistare': a['quantita_da_acquistare'],
               'unita': a['unita'],
             })
         .toList();
+
 
     if (selezionati.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -73,14 +74,17 @@ class _SpesaPageState extends State<SpesaPage> {
       setState(() => invioInCorso = false);
       if (!mounted) return;
 
-      if (res.statusCode == 200) {
+            if (res.statusCode == 200) {
+        setState(() {
+          articoli = [];
+          articoliSpuntati.clear();
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('✅ ${selezionati.length} prodotti caricati nella Dispensa (incluso il surplus commerciale)!'),
             backgroundColor: const Color(0xFF10B981),
           ),
         );
-        caricaListaSpesa();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
