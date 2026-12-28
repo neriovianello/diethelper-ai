@@ -32,9 +32,7 @@ class _SpesaPageState extends State<SpesaPage> {
         setState(() {
           articoli = lista;
           numPersone = dati['num_persone'] ?? 1;
-          articoliSpuntati
-            ..clear()
-            ..addAll(lista.map((e) => e['ingrediente'].toString()));
+          articoliSpuntati.clear();
           caricamento = false;
         });
       } else {
@@ -63,6 +61,7 @@ class _SpesaPageState extends State<SpesaPage> {
       return;
     }
 
+    final int numeroCaricati = selezionati.length;
     setState(() => invioInCorso = true);
     try {
       final res = await http.post(
@@ -74,14 +73,21 @@ class _SpesaPageState extends State<SpesaPage> {
       setState(() => invioInCorso = false);
       if (!mounted) return;
 
-            if (res.statusCode == 200) {
+                  if (res.statusCode == 200) {
+        final int rimasti = articoli.length - numeroCaricati;
         setState(() {
-          articoli = [];
+          articoli = articoli
+              .where((a) => !articoliSpuntati.contains(a['ingrediente'].toString()))
+              .toList();
           articoliSpuntati.clear();
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('✅ ${selezionati.length} prodotti caricati nella Dispensa (incluso il surplus commerciale)!'),
+            content: Text(
+              rimasti > 0
+                  ? '✅ $numeroCaricati prodotti caricati in Dispensa! Ne restano $rimasti nella lista.'
+                  : '✅ Tutti i $numeroCaricati prodotti caricati nella Dispensa!',
+            ),
             backgroundColor: const Color(0xFF10B981),
           ),
         );
@@ -114,6 +120,9 @@ class _SpesaPageState extends State<SpesaPage> {
   Widget build(BuildContext context) {
     final int articoliConScontoDispensa =
         articoli.where((a) => (a['quantita_in_dispensa'] ?? 0) > 0).length;
+
+    final bool tuttiSelezionati =
+        articoli.isNotEmpty && articoliSpuntati.length == articoli.length;
 
     return Scaffold(
       body: SafeArea(
@@ -167,16 +176,50 @@ class _SpesaPageState extends State<SpesaPage> {
                           ),
                         ],
                       ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           IconButton(
                             tooltip: 'Aggiorna lista',
                             onPressed: caricamento ? null : caricaListaSpesa,
                             icon: const Icon(Icons.refresh_rounded, color: Color(0xFF475569)),
                           ),
+                          OutlinedButton.icon(
+                            onPressed: (caricamento || articoli.isEmpty)
+                                ? null
+                                : () {
+                                    setState(() {
+                                      if (tuttiSelezionati) {
+                                        articoliSpuntati.clear();
+                                      } else {
+                                        articoliSpuntati
+                                          ..clear()
+                                          ..addAll(articoli.map((e) => e['ingrediente'].toString()));
+                                      }
+                                    });
+                                  },
+                            icon: Icon(
+                              tuttiSelezionati ? Icons.deselect_rounded : Icons.select_all_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              tuttiSelezionati ? 'Deseleziona tutti' : 'Seleziona tutti',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF0F172A),
+                              side: const BorderSide(color: Color(0xFFCBD5E1)),
+                              backgroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
                           FilledButton.icon(
-                            onPressed: (caricamento || invioInCorso || articoli.isEmpty) ? null : completaSpesa,
+                            onPressed: (caricamento || invioInCorso || articoliSpuntati.isEmpty)
+                                ? null
+                                : completaSpesa,
                             icon: const Icon(Icons.add_shopping_cart, size: 18),
                             label: Text(
                               invioInCorso ? 'Salvataggio...' : 'Carica (${articoliSpuntati.length})',
@@ -191,6 +234,7 @@ class _SpesaPageState extends State<SpesaPage> {
                           ),
                         ],
                       ),
+
                     ],
                   ),
 
@@ -293,12 +337,12 @@ class _SpesaPageState extends State<SpesaPage> {
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
                                                 Text(
-                                                  _capitalizza(nome),
+                                                  _capitalizza(nome), 
                                                   style: TextStyle(
                                                     fontSize: 15,
-                                                    fontWeight: FontWeight.w700,
+                                                    fontWeight: FontWeight.bold,
                                                     color: const Color(0xFF0F172A),
-                                                    decoration: spuntato ? null : TextDecoration.lineThrough,
+                                                    decoration: spuntato ? null : TextDecoration.none,
                                                   ),
                                                 ),
                                                 const SizedBox(height: 4),
@@ -315,7 +359,7 @@ class _SpesaPageState extends State<SpesaPage> {
                                                         '• Dispensa: -${qtaDisp.round()}$unita',
                                                         style: const TextStyle(
                                                           fontSize: 12,
-                                                          fontWeight: FontWeight.w700,
+                                                          fontWeight: FontWeight.bold,
                                                           color: Color(0xFF059669),
                                                         ),
                                                       ),

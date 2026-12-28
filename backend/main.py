@@ -192,17 +192,44 @@ def _prepara_contesto_db(db: Session) -> Dict[str, Any]:
 def home():
     return {"stato": "Online", "progetto": "DietHelper AI", "database": "PostgreSQL Connected"}
 
+PRODOTTI_SFUSI_FRESCHI = {
+    "mela", "mele", "pera", "pere", "banana", "banane", "arancia", "arance",
+    "limone", "limoni", "kiwi", "fragole", "mango", "avocado", "frutti di bosco",
+    "zucchina", "zucchine", "melanzana", "melanzane", "peperone", "peperoni",
+    "pomodoro", "pomodori", "pomodorini", "pomodori ramati", "carota", "carote",
+    "patata", "patate", "cipolla", "cipolle", "cetriolo", "cetrioli",
+    "broccoli", "cavolo nero", "finocchio", "finocchi", "asparagi",
+    "zucca", "fagiolini", "lattuga", "rucola", "spinaci freschi", "prezzemolo",
+    "basilico", "funghi champignon",
+}
+
+def e_prodotto_sfuso(nome: str) -> bool:
+    n = normalizza_nome_ingrediente(nome)
+    # Se contiene parole di confezionamento/trasformazione non è sfuso
+    esclusioni = ("passata", "salsa", "succo", "surgelat", "in scatola", "cotto", "cotti", "secco", "secchi")
+    if any(exc in n for exc in esclusioni):
+        return False
+    return n in PRODOTTI_SFUSI_FRESCHI or any(p in n for p in PRODOTTI_SFUSI_FRESCHI)
+
 
 # --- Endpoint Dispensa & WasteLog (Fase 1 & 2) ---
-@app.get("/dispensa", response_model=List[DispensaResponse])
+@app.get("/dispensa")
 def get_dispensa(db: Session = Depends(get_db)):
-    """Restituisce gli alimenti in dispensa ordinati per data di scadenza effettiva."""
-    items = (
-        db.query(models.InventoryItem)
-        .order_by(models.InventoryItem.scadenza_effettiva.asc(), models.InventoryItem.id.asc())
-        .all()
-    )
-    return [_item_to_response(item) for item in items]
+    items = db.query(models.InventoryItem).all()
+    return [
+        {
+            "id": item.id,
+            "nome": item.nome,
+            "quantita": item.quantita,
+            "unita": item.unita,
+            "aperta": item.aperta,
+            "scadenza": str(item.scadenza_effettiva),
+            "pao_giorni": item.pao_giorni,
+            "sfuso": e_prodotto_sfuso(item.nome),  
+        }
+        for item in items
+    ]
+
 
 
 @app.post("/dispensa", response_model=DispensaResponse, status_code=status.HTTP_200_OK)
@@ -238,7 +265,7 @@ def apri_confezione(item_id: int, db: Session = Depends(get_db)):
             detail=f"Alimento con id={item_id} non trovato in dispensa",
         )
 
-    if not item.aperta:
+    if not item.aperta and not e_prodotto_sfuso(item.nome):
         item.aperta = True
         item.opened_date = date.today()
         item.scadenza_effettiva = item.calcola_scadenza_effettiva()
@@ -273,6 +300,16 @@ def registra_spreco(item_id: int, db: Session = Depends(get_db)):
 
     return {"messaggio": f"'{spreco.nome}' spostato nel WasteLog", "waste_id": spreco.id}
 
+@app.delete("/dispensa/svuota", status_code=status.HTTP_200_OK)
+def svuota_dispensa(db: Session = Depends(get_db)):
+    """Elimina tutti gli alimenti attualmente presenti in dispensa."""
+    eliminati = db.query(models.InventoryItem).delete()
+    db.commit()
+    return {
+        "stato": "ok",
+        "messaggio": f"Dispensa svuotata ({eliminati} articoli rimossi).",
+        "articoli_rimossi": eliminati,
+    }
 
 @app.get("/sprechi", response_model=List[WasteLogResponse])
 def lista_sprechi(db: Session = Depends(get_db)):
@@ -465,8 +502,15 @@ def sostituisci_ricetta_nel_piano(
     }
 
 
+class IngredienteDaScalare(BaseModel):
+    nome: str
+    quantita: float
+    unita: str = "g"
+
+
 class CucinaPastoRequest(BaseModel):
     num_persone: int = Field(default=1, ge=1, le=20)
+    ingredienti: Optional[List[IngredienteDaScalare]] = Field(default=None)
 
 
 class ArticoloAcquistato(BaseModel):
@@ -488,8 +532,9 @@ def segna_pasto_cucinato(
     db: Session = Depends(get_db),
 ):
     """
-    Scala automaticamente da PostgreSQL gli ingredienti consumati per cucinare
-    la ricetta indicata, partendo dalle confezioni più vicine alla scadenza (FIFO anti-spreco).
+    Scala da PostgreSQL gli ingredienti consumati usando le quantità esatte
+    inviate dal frontend (già scalate per la famiglia).
+    Apre automaticamente le confezioni sigillate al primo utilizzo (con ricalcolo PAO).
     """
     ricetta = db.query(models.Recipe).filter(models.Recipe.id == recipe_id).first()
     if not ricetta:
@@ -499,13 +544,27 @@ def segna_pasto_cucinato(
         )
 
     num_persone = payload.num_persone if payload else 1
-    ingredienti_ricetta = (
-        json.loads(ricetta.ingredienti)
-        if isinstance(ricetta.ingredienti, str)
-        else (ricetta.ingredienti or [])
-    )
 
-    # Ordina per scadenza effettiva crescente per consumare prima i cibi in scadenza
+    # Usa le grammature esatte mostrate a schermo se inviate dal frontend
+    if payload and payload.ingredienti is not None:
+        ingredienti_da_scalare = [
+            {
+                "nome": ing.nome,
+                "quantita": ing.quantita,
+                "unita": ing.unita,
+            }
+            for ing in payload.ingredienti
+        ]
+        moltiplicatore = 1.0  # già scalati per tutta la famiglia
+    else:
+        ingredienti_da_scalare = (
+            json.loads(ricetta.ingredienti)
+            if isinstance(ricetta.ingredienti, str)
+            else (ricetta.ingredienti or [])
+        )
+        moltiplicatore = float(num_persone)
+
+    # Ordina per scadenza effettiva crescente (FIFO anti-spreco)
     items_dispensa = (
         db.query(models.InventoryItem)
         .order_by(models.InventoryItem.scadenza_effettiva.asc(), models.InventoryItem.id.asc())
@@ -515,13 +574,13 @@ def segna_pasto_cucinato(
     ingredienti_scalati: List[Dict[str, Any]] = []
     ingredienti_mancanti: List[Dict[str, Any]] = []
 
-    for ing in ingredienti_ricetta:
+    for ing in ingredienti_da_scalare:
         nome_raw = str(ing.get("nome", "")).strip()
         nome_norm = normalizza_nome_ingrediente(nome_raw)
         if not nome_norm or nome_norm == "acqua":
             continue
 
-        qta_richiesta = float(ing.get("quantita", 0)) * num_persone
+        qta_richiesta = float(ing.get("quantita", 0)) * moltiplicatore
         unita_ricetta = str(ing.get("unita", "g")).strip().lower()
         residuo_da_scalare = qta_richiesta
 
@@ -541,8 +600,12 @@ def segna_pasto_cucinato(
                 item.quantita = 0.0
                 db.delete(item)
             else:
-                # Confezione consumata parzialmente: aggiorna quantità e version (Optimistic Locking)
+                # Confezione consumata parzialmente: scala quantità e aprila se era sigillata
                 item.quantita = round(item.quantita - residuo_in_unita_item, 2)
+                if not item.aperta:
+                    item.aperta = True
+                    item.opened_date = date.today()
+                    item.scadenza_effettiva = item.calcola_scadenza_effettiva()
                 item.version += 1
                 residuo_da_scalare = 0.0
 

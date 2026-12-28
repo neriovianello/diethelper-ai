@@ -195,6 +195,60 @@ class _DispensaPageState extends State<DispensaPage> {
     caricaDispensa();
   }
 
+  Future<void> svuotaDispensa() async {
+    final bool? conferma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Svuota dispensa'),
+        content: const Text(
+          'Vuoi eliminare definitivamente tutti gli alimenti presenti in dispensa?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annulla'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+            child: const Text('Svuota tutto'),
+          ),
+        ],
+      ),
+    );
+
+    if (conferma != true) return;
+
+    try {
+      final res = await http.delete(Uri.parse('http://127.0.0.1:8000/dispensa/svuota'));
+      if (!mounted) return;
+      if (res.statusCode == 200) {
+        await caricaDispensa();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('🗑️ Dispensa svuotata completamente.'),
+            backgroundColor: Color(0xFF10B981),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('⚠️ Errore backend (${res.statusCode})'),
+            backgroundColor: const Color(0xFFF59E0B),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Errore di connessione al server Python.'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
+    }
+  }
+
   Future<void> caricaDispensa() async {
     setState(() => caricamento = true);
     try {
@@ -414,7 +468,7 @@ class _DispensaPageState extends State<DispensaPage> {
   @override
   Widget build(BuildContext context) {
     final int aperteCount = ingredienti.where((e) => e['aperta'] == true).length;
-    final int urgenzeCount = ingredienti.where((e) => _giorniAllaScadenza(e['scadenza']) <= 3).length;
+    final int urgenzeCount = ingredienti.where((e) => _giorniAllaScadenza((e['scadenza'] ?? e['scadenza_effettiva'] ?? '').toString()) <= 3).length;
 
     return Scaffold(
       body: SafeArea(
@@ -468,16 +522,34 @@ class _DispensaPageState extends State<DispensaPage> {
                           ),
                         ],
                       ),
-                      FilledButton.icon(
-                        onPressed: _mostraDialogAggiungi,
-                        icon: const Icon(Icons.add, size: 20),
-                        label: const Text('Nuovo Alimento', style: TextStyle(fontWeight: FontWeight.bold)),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF10B981),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: ingredienti.isEmpty ? null : svuotaDispensa,
+                            icon: const Icon(Icons.delete_sweep_rounded, size: 18),
+                            label: const Text('Svuota', style: TextStyle(fontWeight: FontWeight.bold)),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFEF4444),
+                              side: const BorderSide(color: Color(0xFFFECACA)),
+                              backgroundColor: const Color(0xFFFEF2F2),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                          FilledButton.icon(
+                            onPressed: _mostraDialogAggiungi,
+                            icon: const Icon(Icons.add, size: 20),
+                            label: const Text('Nuovo Alimento', style: TextStyle(fontWeight: FontWeight.bold)),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF10B981),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -518,19 +590,21 @@ class _DispensaPageState extends State<DispensaPage> {
                                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                                 itemBuilder: (context, index) {
                                   final item = ingredienti[index];
+                                  final bool sfuso = item['sfuso'] == true;
                                   final bool aperta = item['aperta'] ?? false;
-                                  final int giorniRimasti = _giorniAllaScadenza(item['scadenza']);
+                                  final String dataScadenza = (item['scadenza'] ?? item['scadenza_effettiva'] ?? '').toString();
+                                  final int giorniRimasti = _giorniAllaScadenza(dataScadenza);
 
                                   Color coloreStato = const Color(0xFF10B981);
-                                  String testoScadenza = 'Scade tra $giorniRimasti gg (${item['scadenza']})';
+                                  String testoScadenza = 'Scade tra $giorniRimasti gg ($dataScadenza)';
                                   if (giorniRimasti < 0) {
                                     coloreStato = const Color(0xFFEF4444);
-                                    testoScadenza = 'SCADUTO il ${item['scadenza']}';
+                                    testoScadenza = 'SCADUTO il $dataScadenza';
                                   } else if (giorniRimasti <= 3) {
                                     coloreStato = const Color(0xFFF59E0B);
                                     testoScadenza = giorniRimasti == 0
-                                        ? 'Scade OGGI (${item['scadenza']})'
-                                        : 'Scade tra $giorniRimasti gg (${item['scadenza']})';
+                                        ? 'Scade OGGI ($dataScadenza)'
+                                        : 'Scade tra $giorniRimasti gg ($dataScadenza)';
                                   }
 
                                   return Container(
@@ -580,11 +654,17 @@ class _DispensaPageState extends State<DispensaPage> {
                                                         color: Color(0xFF0F172A),
                                                       ),
                                                     ),
-                                                    _pillBadge(
-                                                      aperta ? 'APERTA • PAO ${item['pao_giorni'] ?? 5}gg' : 'SIGILLATA',
-                                                      aperta ? const Color(0xFFFEF3C7) : const Color(0xFFF1F5F9),
-                                                      aperta ? const Color(0xFFB45309) : const Color(0xFF475569),
-                                                    ),
+                                                    sfuso
+                                                      ? _pillBadge(
+                                                        'FRESCO • SFUSO',
+                                                        const Color(0xFFECFDF5),
+                                                        const Color(0xFF047857),
+                                                      )
+                                                     : _pillBadge(
+                                                        aperta ? 'APERTA • PAO ${item['pao_giorni'] ?? 5}gg' : 'SIGILLATA',
+                                                        aperta ? const Color(0xFFFEF3C7) : const Color(0xFFF1F5F9),
+                                                        aperta ? const Color(0xFFB45309) : const Color(0xFF475569),
+                                                      ),
                                                   ],
                                                 ),
                                                 const SizedBox(height: 5),
@@ -619,7 +699,7 @@ class _DispensaPageState extends State<DispensaPage> {
                                         Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            if (!aperta) ...[
+                                            if (!sfuso && !aperta) ...[
                                               TextButton.icon(
                                                 onPressed: () => apriConfezione(item['id']),
                                                 icon: const Icon(Icons.open_in_new, size: 16),

@@ -99,9 +99,10 @@ class _PianoPageState extends State<PianoPage> {
 }
 
 
-  Future<void> segnaComeCucinato(String chiavePasto, Map<String, dynamic> ricetta) async {
+    Future<void> segnaComeCucinato(String chiavePasto, Map<String, dynamic> ricetta) async {
     final int? dbId = ricetta['db_id'];
     final String nomeRicetta = ricetta['nome'] ?? 'Pasto';
+    final List ingredienti = ricetta['ingredienti'] ?? [];
 
     if (dbId == null) return;
 
@@ -111,23 +112,59 @@ class _PianoPageState extends State<PianoPage> {
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'num_persone': membriFamiglia.isEmpty ? 1 : membriFamiglia.length,
+          'ingredienti': ingredienti
+              .map((ing) => {
+                    'nome': ing['nome'],
+                    'quantita': (ing['quantita'] ?? 0).toDouble(),
+                    'unita': ing['unita'] ?? 'g',
+                  })
+              .toList(),
         }),
       );
 
       if (!mounted) return;
 
       if (res.statusCode == 200) {
+        final dati = jsonDecode(res.body);
+        final List scalati = dati['ingredienti_scalati'] ?? [];
+        final List mancanti = dati['ingredienti_non_in_dispensa'] ?? [];
+
         setState(() => pastiCucinati.add(chiavePasto));
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('✅ "$nomeRicetta" cucinato! Ingredienti scalati dalla dispensa.'),
-            backgroundColor: const Color(0xFF10B981),
-          ),
-        );
+
+        if (scalati.isEmpty && mancanti.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '⚠️ "$nomeRicetta" segnato come cucinato, ma nessun ingrediente era presente in dispensa.',
+              ),
+              backgroundColor: const Color(0xFFEF4444),
+            ),
+          );
+        } else if (mancanti.isNotEmpty) {
+          final String nomiMancanti = mancanti.map((m) => m['ingrediente']).join(', ');
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '⚠️ Scalati ${scalati.length} ingredienti dalla dispensa. Mancavano: $nomiMancanti.',
+              ),
+              backgroundColor: const Color(0xFFF59E0B),
+              duration: const Duration(seconds: 4),
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '✅ "$nomeRicetta" cucinato! Tutti gli ingredienti sono stati scalati (e le confezioni aperte).',
+              ),
+              backgroundColor: const Color(0xFF10B981),
+            ),
+          );
+        }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('⚠️ Endpoint /pasti/$dbId/cucina non ancora attivo sul backend (${res.statusCode})'),
+            content: Text('⚠️ Errore backend /pasti/$dbId/cucina (${res.statusCode})'),
             backgroundColor: const Color(0xFFF59E0B),
           ),
         );
@@ -142,6 +179,7 @@ class _PianoPageState extends State<PianoPage> {
       );
     }
   }
+
 
   Future<void> sostituisciRicetta(String categoria) async {
     final String chiavePasto = 'g${giornoSelezionato}_$categoria';
