@@ -11,6 +11,9 @@ class ProfiloPage extends StatefulWidget {
 
 class _ProfiloPageState extends State<ProfiloPage> {
   List membri = [];
+  bool caricamento = true;
+  bool salvataggioInCorso = false;
+  String? erroreCaricamento;
 
   final nomeController = TextEditingController();
   final etaController = TextEditingController();
@@ -45,54 +48,194 @@ class _ProfiloPageState extends State<ProfiloPage> {
     caricaMembri();
   }
 
+  @override
+  void dispose() {
+    nomeController.dispose();
+    etaController.dispose();
+    pesoController.dispose();
+    altezzaController.dispose();
+    super.dispose();
+  }
+
+  String _estraiDettaglioErrore(http.Response res, String fallback) {
+    try {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map && decoded['detail'] != null) {
+        return decoded['detail'].toString();
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
   Future<void> caricaMembri() async {
+    setState(() {
+      caricamento = true;
+      erroreCaricamento = null;
+    });
     try {
       final url = Uri.parse('http://127.0.0.1:8000/utenti');
       final risposta = await http.get(url);
+      if (!mounted) return;
       if (risposta.statusCode == 200) {
-        setState(() => membri = jsonDecode(risposta.body));
+        setState(() {
+          membri = jsonDecode(risposta.body);
+          caricamento = false;
+        });
+      } else {
+        setState(() {
+          erroreCaricamento = _estraiDettaglioErrore(
+            risposta,
+            'Errore backend (${risposta.statusCode})',
+          );
+          caricamento = false;
+        });
       }
-    } catch (_) {}
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        erroreCaricamento = 'Errore di connessione al server Python.';
+        caricamento = false;
+      });
+    }
   }
 
   Future<void> salvaMembro() async {
-    if (nomeController.text.isEmpty ||
-        etaController.text.isEmpty ||
-        pesoController.text.isEmpty ||
-        altezzaController.text.isEmpty) {
+    final String nome = nomeController.text.trim();
+    final int? eta = int.tryParse(etaController.text.trim());
+    final double? peso = double.tryParse(pesoController.text.trim().replaceAll(',', '.'));
+    final double? altezza = double.tryParse(altezzaController.text.trim().replaceAll(',', '.'));
+
+    if (nome.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Inserisci il nome del membro.'),
+          backgroundColor: Color(0xFFF59E0B),
+        ),
+      );
+      return;
+    }
+    if (eta == null || eta < 1 || eta > 120) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Inserisci un\'età valida (1-120).'),
+          backgroundColor: Color(0xFFF59E0B),
+        ),
+      );
+      return;
+    }
+    if (peso == null || peso <= 20 || peso >= 350) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Inserisci un peso valido in kg (21-349).'),
+          backgroundColor: Color(0xFFF59E0B),
+        ),
+      );
+      return;
+    }
+    if (altezza == null || altezza <= 80 || altezza >= 250) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Inserisci un\'altezza valida in cm (81-249).'),
+          backgroundColor: Color(0xFFF59E0B),
+        ),
+      );
       return;
     }
 
-    final url = Uri.parse('http://127.0.0.1:8000/utenti');
-    final risposta = await http.post(
-      url,
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'nome': nomeController.text,
-        'sesso': sessoScelto,
-        'eta': int.tryParse(etaController.text) ?? 25,
-        'peso_kg': double.tryParse(pesoController.text) ?? 70.0,
-        'altezza_cm': double.tryParse(altezzaController.text) ?? 175.0,
-        'livello_attivita': attivitaScelta,
-        'allergeni': allergeniScelti,
-      }),
-    );
+    setState(() => salvataggioInCorso = true);
+    try {
+      final url = Uri.parse('http://127.0.0.1:8000/utenti');
+      final risposta = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'nome': nome,
+          'sesso': sessoScelto,
+          'eta': eta,
+          'peso_kg': peso,
+          'altezza_cm': altezza,
+          'livello_attivita': attivitaScelta,
+          'allergeni': List<String>.from(allergeniScelti),
+        }),
+      );
 
-    if (risposta.statusCode == 201 || risposta.statusCode == 200) {
-      nomeController.clear();
-      etaController.clear();
-      pesoController.clear();
-      altezzaController.clear();
-      setState(() => allergeniScelti = []);
-      caricaMembri();
+      if (!mounted) return;
+      setState(() => salvataggioInCorso = false);
+
+      if (risposta.statusCode == 201 || risposta.statusCode == 200) {
+        nomeController.clear();
+        etaController.clear();
+        pesoController.clear();
+        altezzaController.clear();
+        setState(() => allergeniScelti = []);
+        await caricaMembri();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('"$nome" aggiunto al nucleo familiare!'),
+            backgroundColor: const Color(0xFF10B981),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      } else {
+        final dettaglio = _estraiDettaglioErrore(
+          risposta,
+          'Errore backend (${risposta.statusCode})',
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$dettaglio'),
+            backgroundColor: const Color(0xFFF59E0B),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => salvataggioInCorso = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Errore di connessione al server Python.'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
     }
   }
 
   Future<void> eliminaMembro(int id) async {
-    final url = Uri.parse('http://127.0.0.1:8000/utenti/$id');
-    final risposta = await http.delete(url);
-    if (risposta.statusCode == 204 || risposta.statusCode == 200) {
-      caricaMembri();
+    try {
+      final url = Uri.parse('http://127.0.0.1:8000/utenti/$id');
+      final risposta = await http.delete(url);
+      if (!mounted) return;
+      if (risposta.statusCode == 204 || risposta.statusCode == 200) {
+        await caricaMembri();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Membro rimosso dal nucleo familiare.'),
+            backgroundColor: Color(0xFF0F172A),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      } else {
+        final dettaglio = _estraiDettaglioErrore(
+          risposta,
+          'Errore backend (${risposta.statusCode})',
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(dettaglio),
+            backgroundColor: const Color(0xFFF59E0B),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Errore di connessione al server Python.'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
     }
   }
 
@@ -126,7 +269,10 @@ class _ProfiloPageState extends State<ProfiloPage> {
 
   @override
   Widget build(BuildContext context) {
-    final double kcalTotaliFamiglia = membri.fold(0.0, (sum, m) => sum + (m['tdee_kcal'] ?? 0));
+    final double kcalTotaliFamiglia = membri.fold(
+      0.0,
+      (sum, m) => sum + ((m['tdee_kcal'] ?? 0) as num).toDouble(),
+    );
 
     return Scaffold(
       body: SafeArea(
@@ -138,7 +284,7 @@ class _ProfiloPageState extends State<ProfiloPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // HEADER RESPONSIVE
+                  // Header 
                   Wrap(
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -154,7 +300,7 @@ class _ProfiloPageState extends State<ProfiloPage> {
                               Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF10B981).withOpacity(0.15),
+                                  color: const Color(0xFF10B981).withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: const Icon(Icons.group, color: Color(0xFF10B981), size: 22),
@@ -232,7 +378,9 @@ class _ProfiloPageState extends State<ProfiloPage> {
                                   DropdownMenuItem(value: 'M', child: Text('Uomo (M)', overflow: TextOverflow.ellipsis)),
                                   DropdownMenuItem(value: 'F', child: Text('Donna (F)', overflow: TextOverflow.ellipsis)),
                                 ],
-                                onChanged: (val) => setState(() => sessoScelto = val!),
+                                onChanged: (val) {
+                                  if (val != null) setState(() => sessoScelto = val);
+                                },
                               ),
                             ),
                           ],
@@ -251,7 +399,7 @@ class _ProfiloPageState extends State<ProfiloPage> {
                             Expanded(
                               child: TextField(
                                 controller: pesoController,
-                                keyboardType: TextInputType.number,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                 decoration: _stileInput('Peso (kg)', Icons.monitor_weight_outlined),
                               ),
                             ),
@@ -259,7 +407,7 @@ class _ProfiloPageState extends State<ProfiloPage> {
                             Expanded(
                               child: TextField(
                                 controller: altezzaController,
-                                keyboardType: TextInputType.number,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                 decoration: _stileInput('Alt. (cm)', Icons.height),
                               ),
                             ),
@@ -277,7 +425,9 @@ class _ProfiloPageState extends State<ProfiloPage> {
                             DropdownMenuItem(value: 'attivo', child: Text('Attivo (PAL 1.725)')),
                             DropdownMenuItem(value: 'molto_attivo', child: Text('Molto attivo (PAL 1.9)')),
                           ],
-                          onChanged: (val) => setState(() => attivitaScelta = val!),
+                          onChanged: (val) {
+                            if (val != null) setState(() => attivitaScelta = val);
+                          },
                         ),
                         const SizedBox(height: 14),
                         const Text(
@@ -317,9 +467,12 @@ class _ProfiloPageState extends State<ProfiloPage> {
                         Align(
                           alignment: Alignment.centerRight,
                           child: FilledButton.icon(
-                            onPressed: salvaMembro,
+                            onPressed: salvataggioInCorso ? null : salvaMembro,
                             icon: const Icon(Icons.check, size: 18),
-                            label: const Text('Aggiungi al Nucleo Familiare', style: TextStyle(fontWeight: FontWeight.bold)),
+                            label: Text(
+                              salvataggioInCorso ? 'Salvataggio...' : 'Aggiungi al Nucleo Familiare',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
                             style: FilledButton.styleFrom(
                               backgroundColor: const Color(0xFF10B981),
                               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
@@ -333,11 +486,51 @@ class _ProfiloPageState extends State<ProfiloPage> {
 
                   const SizedBox(height: 18),
 
+                  if (erroreCaricamento != null) ...[
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFECACA)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.cloud_off_rounded, color: Color(0xFFEF4444), size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              erroreCaricamento!,
+                              style: const TextStyle(fontSize: 12.5, color: Color(0xFF991B1B), fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: caricaMembri,
+                            child: const Text('Riprova'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  if (caricamento && membri.isEmpty)
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: CircularProgressIndicator(),
+                      ),
+                    ),
+
                   ...membri.map((m) {
-                    final listaAllergeni = (m['allergeni'] as List)
+                    final String nome = (m['nome'] ?? '').toString();
+                    final String iniziale = nome.isNotEmpty ? nome[0].toUpperCase() : '?';
+                    final listaAllergeni = (m['allergeni'] as List? ?? [])
                         .map((a) => _formattaAllergene(a.toString()))
                         .join('  •  ');
-                    final macro = m['macro_giornalieri'];
+                    final Map macro = m['macro_giornalieri'] is Map ? m['macro_giornalieri'] as Map : {};
+                    final int tdeeRound = ((m['tdee_kcal'] ?? 0) as num).round();
 
                     return Container(
                       margin: const EdgeInsets.only(bottom: 12),
@@ -356,7 +549,7 @@ class _ProfiloPageState extends State<ProfiloPage> {
                                 radius: 20,
                                 backgroundColor: const Color(0xFFD1FAE5),
                                 child: Text(
-                                  m['nome'][0].toUpperCase(),
+                                  iniziale,
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w800,
                                     color: Color(0xFF059669),
@@ -370,7 +563,7 @@ class _ProfiloPageState extends State<ProfiloPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      '${m['nome']} (${m['sesso']}, ${m['eta']} anni)',
+                                      '$nome (${m['sesso']}, ${m['eta']} anni)',
                                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Color(0xFF0F172A)),
                                     ),
                                     Text(
@@ -391,10 +584,10 @@ class _ProfiloPageState extends State<ProfiloPage> {
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              _macroPill('${m['tdee_kcal'].round()} kcal', const Color(0xFF0F172A), Colors.white),
-                              _macroPill('Carbo ${macro['carboidrati_g']}g', const Color(0xFFFEF3C7), const Color(0xFF92400E)),
-                              _macroPill('Proteine ${macro['proteine_g']}g', const Color(0xFFE0F2FE), const Color(0xFF075985)),
-                              _macroPill('Grassi ${macro['grassi_g']}g', const Color(0xFFD1FAE5), const Color(0xFF065F46)),
+                              _macroPill('$tdeeRound kcal', const Color(0xFF0F172A), Colors.white),
+                              _macroPill('Carbo ${macro['carboidrati_g'] ?? 0}g', const Color(0xFFFEF3C7), const Color(0xFF92400E)),
+                              _macroPill('Proteine ${macro['proteine_g'] ?? 0}g', const Color(0xFFE0F2FE), const Color(0xFF075985)),
+                              _macroPill('Grassi ${macro['grassi_g'] ?? 0}g', const Color(0xFFD1FAE5), const Color(0xFF065F46)),
                             ],
                           ),
                           const SizedBox(height: 10),

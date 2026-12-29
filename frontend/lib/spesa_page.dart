@@ -6,14 +6,15 @@ class SpesaPage extends StatefulWidget {
   const SpesaPage({super.key});
 
   @override
-  State<SpesaPage> createState() => _SpesaPageState();
+  SpesaPageState createState() => SpesaPageState();
 }
 
-class _SpesaPageState extends State<SpesaPage> {
+class SpesaPageState extends State<SpesaPage> {
   List articoli = [];
   int numPersone = 1;
   bool caricamento = true;
   bool invioInCorso = false;
+  String? erroreCaricamento;
   final Set<String> articoliSpuntati = {};
 
   @override
@@ -22,10 +23,24 @@ class _SpesaPageState extends State<SpesaPage> {
     caricaListaSpesa();
   }
 
+  String _estraiDettaglioErrore(http.Response res, String fallback) {
+    try {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map && decoded['detail'] != null) {
+        return decoded['detail'].toString();
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
   Future<void> caricaListaSpesa() async {
-    setState(() => caricamento = true);
+    setState(() {
+      caricamento = true;
+      erroreCaricamento = null;
+    });
     try {
       final res = await http.get(Uri.parse('http://127.0.0.1:8000/spesa'));
+      if (!mounted) return;
       if (res.statusCode == 200) {
         final dati = jsonDecode(res.body);
         final List lista = dati['lista_spesa'] ?? [];
@@ -36,23 +51,31 @@ class _SpesaPageState extends State<SpesaPage> {
           caricamento = false;
         });
       } else {
-        setState(() => caricamento = false);
+        final dettaglio = _estraiDettaglioErrore(res, 'Errore backend (${res.statusCode})');
+        setState(() {
+          erroreCaricamento = dettaglio;
+          caricamento = false;
+        });
       }
     } catch (_) {
-      setState(() => caricamento = false);
+      if (!mounted) return;
+      setState(() {
+        erroreCaricamento = 'Errore di connessione al server Python.';
+        caricamento = false;
+      });
     }
   }
 
   Future<void> completaSpesa() async {
-        final selezionati = articoli
-        .where((a) => articoliSpuntati.contains(a['ingrediente'].toString()))
+    final Set<String> inviati = Set<String>.from(articoliSpuntati);
+    final selezionati = articoli
+        .where((a) => inviati.contains(a['ingrediente'].toString()))
         .map((a) => {
               'ingrediente': a['ingrediente'],
               'quantita_da_acquistare': a['quantita_da_acquistare'],
               'unita': a['unita'],
             })
         .toList();
-
 
     if (selezionati.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -70,38 +93,39 @@ class _SpesaPageState extends State<SpesaPage> {
         body: jsonEncode({'articoli': selezionati}),
       );
 
-      setState(() => invioInCorso = false);
       if (!mounted) return;
+      setState(() => invioInCorso = false);
 
-                  if (res.statusCode == 200) {
+      if (res.statusCode == 200) {
         final int rimasti = articoli.length - numeroCaricati;
         setState(() {
           articoli = articoli
-              .where((a) => !articoliSpuntati.contains(a['ingrediente'].toString()))
+              .where((a) => !inviati.contains(a['ingrediente'].toString()))
               .toList();
-          articoliSpuntati.clear();
+          articoliSpuntati.removeAll(inviati);
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               rimasti > 0
-                  ? '✅ $numeroCaricati prodotti caricati in Dispensa! Ne restano $rimasti nella lista.'
-                  : '✅ Tutti i $numeroCaricati prodotti caricati nella Dispensa!',
+                  ? '$numeroCaricati prodotti caricati in Dispensa! Ne restano $rimasti nella lista.'
+                  : 'Tutti i $numeroCaricati prodotti caricati nella Dispensa!',
             ),
             backgroundColor: const Color(0xFF10B981),
           ),
         );
       } else {
+        final dettaglio = _estraiDettaglioErrore(res, 'Errore backend (${res.statusCode})');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('⚠️ Endpoint /spesa/completa non ancora attivo sul backend (${res.statusCode})'),
+            content: Text(dettaglio),
             backgroundColor: const Color(0xFFF59E0B),
           ),
         );
       }
     } catch (_) {
-      setState(() => invioInCorso = false);
       if (!mounted) return;
+      setState(() => invioInCorso = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Errore di connessione al server Python.'),
@@ -119,7 +143,7 @@ class _SpesaPageState extends State<SpesaPage> {
   @override
   Widget build(BuildContext context) {
     final int articoliConScontoDispensa =
-        articoli.where((a) => (a['quantita_in_dispensa'] ?? 0) > 0).length;
+        articoli.where((a) => ((a['quantita_in_dispensa'] ?? 0) as num) > 0).length;
 
     final bool tuttiSelezionati =
         articoli.isNotEmpty && articoliSpuntati.length == articoli.length;
@@ -134,7 +158,7 @@ class _SpesaPageState extends State<SpesaPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // HEADER RESPONSIVE
+                  // Header 
                   Wrap(
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -150,7 +174,7 @@ class _SpesaPageState extends State<SpesaPage> {
                               Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF10B981).withOpacity(0.15),
+                                  color: const Color(0xFF10B981).withValues(alpha:0.15),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: const Icon(Icons.shopping_cart_rounded, color: Color(0xFF10B981), size: 22),
@@ -183,11 +207,11 @@ class _SpesaPageState extends State<SpesaPage> {
                         children: [
                           IconButton(
                             tooltip: 'Aggiorna lista',
-                            onPressed: caricamento ? null : caricaListaSpesa,
+                            onPressed: (caricamento || invioInCorso) ? null : caricaListaSpesa,
                             icon: const Icon(Icons.refresh_rounded, color: Color(0xFF475569)),
                           ),
                           OutlinedButton.icon(
-                            onPressed: (caricamento || articoli.isEmpty)
+                            onPressed: (caricamento || invioInCorso || articoli.isEmpty)
                                 ? null
                                 : () {
                                     setState(() {
@@ -234,13 +258,12 @@ class _SpesaPageState extends State<SpesaPage> {
                           ),
                         ],
                       ),
-
                     ],
                   ),
 
                   const SizedBox(height: 16),
 
-                  // KPI CARDS RESPONSIVE
+                  // Riepilogo  
                   Row(
                     children: [
                       _kpiSpesa(
@@ -264,153 +287,180 @@ class _SpesaPageState extends State<SpesaPage> {
                   Expanded(
                     child: caricamento
                         ? const Center(child: CircularProgressIndicator())
-                        : articoli.isEmpty
+                        : (erroreCaricamento != null && articoli.isEmpty)
                             ? Center(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
-                                  children: const [
-                                    Icon(Icons.check_circle_outline, size: 58, color: Color(0xFF10B981)),
-                                    SizedBox(height: 12),
+                                  children: [
+                                    const Icon(Icons.cloud_off_rounded, size: 54, color: Color(0xFFEF4444)),
+                                    const SizedBox(height: 12),
                                     Text(
-                                      'Non serve comprare nulla!',
-                                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                                    ),
-                                    SizedBox(height: 4),
-                                    Text(
-                                      'La tua dispensa copre già tutti gli ingredienti del piano settimanale.',
-                                      style: TextStyle(color: Color(0xFF64748B)),
+                                      erroreCaricamento!,
+                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
                                       textAlign: TextAlign.center,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    FilledButton.icon(
+                                      onPressed: caricaListaSpesa,
+                                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                                      label: const Text('Riprova'),
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: const Color(0xFF0F172A),
+                                      ),
                                     ),
                                   ],
                                 ),
                               )
-                            : ListView.separated(
-                                padding: const EdgeInsets.only(bottom: 20),
-                                itemCount: articoli.length,
-                                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                                itemBuilder: (context, index) {
-                                  final item = articoli[index];
-                                  final String nome = item['ingrediente'].toString();
-                                  final bool spuntato = articoliSpuntati.contains(nome);
-                                  final double qtaNec = (item['quantita_necessaria'] ?? 0).toDouble();
-                                  final double qtaDisp = (item['quantita_in_dispensa'] ?? 0).toDouble();
-                                  final double qtaManc = (item['quantita_netta_mancante'] ?? 0).toDouble();
-                                  final double qtaBuy = (item['quantita_da_acquistare'] ?? 0).toDouble();
-                                  final double formatoConf = (item['formato_confezione_minima'] ?? 0).toDouble();
-                                  final int numConf = item['numero_confezioni'] ?? 1;
-                                  final String unita = item['unita'] ?? 'g';
-                                  final double surplus = qtaBuy - qtaManc;
-
-                                  return InkWell(
-                                    borderRadius: BorderRadius.circular(16),
-                                    onTap: () {
-                                      setState(() {
-                                        spuntato ? articoliSpuntati.remove(nome) : articoliSpuntati.add(nome);
-                                      });
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.all(14),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(
-                                          color: spuntato ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+                            : articoli.isEmpty
+                                ? const Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.check_circle_outline, size: 58, color: Color(0xFF10B981)),
+                                        SizedBox(height: 12),
+                                        Text(
+                                          'Non serve comprare nulla!',
+                                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
                                         ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Checkbox(
-                                            value: spuntato,
-                                            activeColor: const Color(0xFF10B981),
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                            onChanged: (val) {
-                                              setState(() {
-                                                (val ?? false)
-                                                    ? articoliSpuntati.add(nome)
-                                                    : articoliSpuntati.remove(nome);
-                                              });
-                                            },
+                                        SizedBox(height: 4),
+                                        Text(
+                                          'La tua dispensa copre già tutti gli ingredienti del piano settimanale.',
+                                          style: TextStyle(color: Color(0xFF64748B)),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : ListView.separated(
+                                    padding: const EdgeInsets.only(bottom: 20),
+                                    itemCount: articoli.length,
+                                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                                    itemBuilder: (context, index) {
+                                      final item = articoli[index];
+                                      final String nome = item['ingrediente'].toString();
+                                      final bool spuntato = articoliSpuntati.contains(nome);
+                                      final double qtaNec = ((item['quantita_necessaria'] ?? 0) as num).toDouble();
+                                      final double qtaDisp = ((item['quantita_in_dispensa'] ?? 0) as num).toDouble();
+                                      final double qtaManc = ((item['quantita_netta_mancante'] ?? 0) as num).toDouble();
+                                      final double qtaBuy = ((item['quantita_da_acquistare'] ?? 0) as num).toDouble();
+                                      final double formatoConf = ((item['formato_confezione_minima'] ?? 0) as num).toDouble();
+                                      final int numConf = item['numero_confezioni'] ?? 1;
+                                      final String unita = item['unita'] ?? 'g';
+                                      final double surplus = qtaBuy - qtaManc;
+
+                                      return InkWell(
+                                        borderRadius: BorderRadius.circular(16),
+                                        onTap: invioInCorso
+                                            ? null
+                                            : () {
+                                                setState(() {
+                                                  spuntato ? articoliSpuntati.remove(nome) : articoliSpuntati.add(nome);
+                                                });
+                                              },
+                                        child: Container(
+                                          padding: const EdgeInsets.all(14),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(16),
+                                            border: Border.all(
+                                              color: spuntato ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+                                            ),
                                           ),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  _capitalizza(nome), 
-                                                  style: TextStyle(
-                                                    fontSize: 15,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: const Color(0xFF0F172A),
-                                                    decoration: spuntato ? null : TextDecoration.none,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 4),
-                                                Wrap(
-                                                  spacing: 6,
-                                                  runSpacing: 2,
+                                          child: Row(
+                                            children: [
+                                              Checkbox(
+                                                value: spuntato,
+                                                activeColor: const Color(0xFF10B981),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                                onChanged: invioInCorso
+                                                    ? null
+                                                    : (val) {
+                                                        setState(() {
+                                                          (val ?? false)
+                                                              ? articoliSpuntati.add(nome)
+                                                              : articoliSpuntati.remove(nome);
+                                                        });
+                                                      },
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
                                                   children: [
                                                     Text(
-                                                      'Fabbisogno: ${qtaNec.round()}$unita',
-                                                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                                      _capitalizza(nome),
+                                                      style: const TextStyle(
+                                                        fontSize: 15,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: Color(0xFF0F172A),
+                                                      ),
                                                     ),
-                                                    if (qtaDisp > 0)
-                                                      Text(
-                                                        '• Dispensa: -${qtaDisp.round()}$unita',
-                                                        style: const TextStyle(
-                                                          fontSize: 12,
-                                                          fontWeight: FontWeight.bold,
-                                                          color: Color(0xFF059669),
+                                                    const SizedBox(height: 4),
+                                                    Wrap(
+                                                      spacing: 6,
+                                                      runSpacing: 2,
+                                                      children: [
+                                                        Text(
+                                                          'Fabbisogno: ${qtaNec.round()}$unita',
+                                                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                                                         ),
-                                                      ),
-                                                    if (surplus > 0)
-                                                      Text(
-                                                        '• Surplus: +${surplus.round()}$unita',
-                                                        style: const TextStyle(
-                                                          fontSize: 12,
-                                                          color: Color(0xFF0284C7),
-                                                          fontWeight: FontWeight.w600,
-                                                        ),
-                                                      ),
+                                                        if (qtaDisp > 0)
+                                                          Text(
+                                                            '• Dispensa: -${qtaDisp.round()}$unita',
+                                                            style: const TextStyle(
+                                                              fontSize: 12,
+                                                              fontWeight: FontWeight.bold,
+                                                              color: Color(0xFF059669),
+                                                            ),
+                                                          ),
+                                                        if (surplus > 0)
+                                                          Text(
+                                                            '• Surplus: +${surplus.round()}$unita',
+                                                            style: const TextStyle(
+                                                              fontSize: 12,
+                                                              color: Color(0xFF0284C7),
+                                                              fontWeight: FontWeight.w600,
+                                                            ),
+                                                          ),
+                                                      ],
+                                                    ),
                                                   ],
                                                 ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFF0F172A),
-                                              borderRadius: BorderRadius.circular(10),
-                                            ),
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.end,
-                                              children: [
-                                                Text(
-                                                  '${qtaBuy.round()} $unita',
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontWeight: FontWeight.w800,
-                                                    fontSize: 13,
-                                                  ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFF0F172A),
+                                                  borderRadius: BorderRadius.circular(10),
                                                 ),
-                                                Text(
-                                                  '$numConf conf. da ${formatoConf.round()}$unita',
-                                                  style: const TextStyle(
-                                                    color: Color(0xFF94A3B8),
-                                                    fontSize: 10,
-                                                  ),
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                                  children: [
+                                                    Text(
+                                                      '${qtaBuy.round()} $unita',
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontWeight: FontWeight.w800,
+                                                        fontSize: 13,
+                                                      ),
+                                                    ),
+                                                    Text(
+                                                      '$numConf conf. da ${formatoConf.round()}$unita',
+                                                      style: const TextStyle(
+                                                        color: Color(0xFF94A3B8),
+                                                        fontSize: 10,
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
-                                              ],
-                                            ),
+                                              ),
+                                            ],
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
+                                        ),
+                                      );
+                                    },
+                                  ),
                   ),
                 ],
               ),
@@ -435,7 +485,7 @@ class _SpesaPageState extends State<SpesaPage> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: colore.withOpacity(0.12),
+                color: colore.withValues(alpha:0.12),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icona, color: colore, size: 18),
