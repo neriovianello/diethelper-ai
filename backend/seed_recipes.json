@@ -878,7 +878,8 @@
       },
       "allergeni": [
         "soia",
-        "sesamo"
+        "sesamo",
+        "glutine"
       ],
       "ingredienti": [
         {
@@ -1790,7 +1791,8 @@
       },
       "allergeni": [
         "soia",
-        "frutta_a_guscio"
+        "frutta_a_guscio",
+        "glutine"
       ],
       "ingredienti": [
         {
@@ -2136,7 +2138,8 @@
       },
       "allergeni": [
         "soia",
-        "sesamo"
+        "sesamo",
+        "glutine"
       ],
       "ingredienti": [
         {
@@ -2713,7 +2716,7 @@
       "porzioni": 1,
       "kcal": 505,
       "macro": { "proteine_g": 18.0, "carboidrati_g": 73.0, "grassi_g": 15.0 },
-      "allergeni": ["soia", "sesamo"],
+      "allergeni": ["soia", "sesamo", "glutine"],
       "ingredienti": [
         { "nome": "riso basmati", "quantita": 80, "unita": "g" },
         { "nome": "edamame sgusciati", "quantita": 100, "unita": "g" },
@@ -2724,7 +2727,7 @@
     },
     {
       "id": "rec_085",
-      "nome": "Fusilli integrali con broccoli, acciughe e pangrattato",
+      "nome": "Fusilli integrali con broccoli, sgombro e pangrattato",
       "categoria": "pranzo",
       "tempo_preparazione_min": 20,
       "porzioni": 1,

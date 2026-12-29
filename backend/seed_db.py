@@ -11,14 +11,9 @@ def popola_ricette_da_json(db: Session) -> int:
         return 0
 
     base_dir = Path(__file__).resolve().parent
-    possibili_percorsi = [
-        base_dir / "seed_recipes.json",
-        base_dir / "seed_recipe.json",
-    ]
-
-    file_json = next((p for p in possibili_percorsi if p.exists()), None)
-    if file_json is None:
-        print("ATTENZIONE: Nessun file seed_recipes.json / seed_recipe.json trovato in backend/.")
+    file_json = base_dir / "seed_recipes.json"
+    if not file_json.exists():
+        print("ATTENZIONE: File seed_recipes.json non trovato.")
         return 0
 
     with open(file_json, "r", encoding="utf-8") as f:

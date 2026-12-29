@@ -1,15 +1,15 @@
 from enum import Enum
-from typing import Dict, List, Optional
+from typing import Dict, List
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
-from database import SessionLocal, get_db
+from database import get_db
 from models import User
 
 router = APIRouter(prefix="/utenti", tags=["Utenti & Profilo Famiglia"])
 
-# Vocabolario allergeni standard (identico a backend/seed_recipes.json)
+# Vocabolario allergeni standard (allineato a seed_recipes.json)
 ALLERGENI_VALIDI = {
     "glutine",
     "crostacei",
@@ -64,40 +64,21 @@ PAL_MULTIPLIERS: Dict[LivelloAttivitaEnum, float] = {
 
 
 class UtenteCreate(BaseModel):
-    nome: str = Field(..., min_length=1, max_length=100, examples=["Luca"])
-    sesso: SessoEnum = Field(..., examples=["M"])
-    peso_kg: float = Field(..., gt=20, lt=350, examples=[75.0])
-    altezza_cm: float = Field(..., gt=80, lt=250, examples=[178.0])
-    eta: int = Field(..., ge=1, le=120, examples=[23])
-    livello_attivita: LivelloAttivitaEnum = Field(
-        default=LivelloAttivitaEnum.MODERATO,
-        examples=["moderato"],
-    )
-    pal_personalizzato: Optional[float] = Field(
-        default=None,
-        ge=1.0,
-        le=2.5,
-    )
-    allergeni: List[str] = Field(default_factory=list, examples=[["glutine", "lattosio"]])
+    nome: str = Field(..., min_length=1, max_length=100)
+    sesso: SessoEnum
+    peso_kg: float = Field(..., gt=20, lt=350)
+    altezza_cm: float = Field(..., gt=80, lt=250)
+    eta: int = Field(..., ge=1, le=120)
+    livello_attivita: LivelloAttivitaEnum = Field(default=LivelloAttivitaEnum.MODERATO)
+    allergeni: List[str] = Field(default_factory=list)
 
-    @field_validator("sesso", mode="before")
+    @field_validator("nome")
     @classmethod
-    def normalizza_sesso(cls, valore: str) -> str:
-        if isinstance(valore, str):
-            v = valore.strip().upper()
-            if v in {"UOMO", "MASCHIO", "MALE"}:
-                return "M"
-            if v in {"DONNA", "FEMMINA", "FEMALE"}:
-                return "F"
-            return v
-        return valore
-
-    @field_validator("livello_attivita", mode="before")
-    @classmethod
-    def normalizza_attivita(cls, valore: str) -> str:
-        if isinstance(valore, str):
-            return valore.strip().lower().replace(" ", "_")
-        return valore
+    def normalizza_nome(cls, valore: str) -> str:
+        pulito = valore.strip()
+        if not pulito:
+            raise ValueError("Il nome non può essere vuoto o composto solo da spazi.")
+        return pulito
 
     @field_validator("allergeni")
     @classmethod
@@ -173,10 +154,9 @@ def calcola_tdee_e_macro(
     altezza_cm: float,
     eta: int,
     livello_attivita: LivelloAttivitaEnum,
-    pal_personalizzato: Optional[float] = None,
 ) -> tuple[float, float, float, MacroTarget]:
     bmr = calcola_bmr_harris_benedict(sesso, peso_kg, altezza_cm, eta)
-    pal = pal_personalizzato if pal_personalizzato is not None else PAL_MULTIPLIERS[livello_attivita]
+    pal = PAL_MULTIPLIERS[livello_attivita]
     tdee = round(bmr * pal, 2)
 
     macro = MacroTarget(
@@ -187,39 +167,6 @@ def calcola_tdee_e_macro(
     return pal, bmr, tdee, macro
 
 
-# Funzioni di utilità pronte per il futuro solutore OR-Tools (backend/solver.py)
-def get_allergeni_famiglia(db: Optional[Session] = None) -> List[str]:
-    """Restituisce l'unione di tutti gli allergeni dei membri della famiglia salvati su PostgreSQL."""
-    chiudi_sessione = False
-    if db is None:
-        db = SessionLocal()
-        chiudi_sessione = True
-    try:
-        utenti = db.query(User).all()
-        allergeni_totali = set()
-        for u in utenti:
-            if u.allergeni:
-                allergeni_totali.update(u.allergeni)
-        return sorted(allergeni_totali)
-    finally:
-        if chiudi_sessione:
-            db.close()
-
-
-def get_utenti_registrati(db: Optional[Session] = None) -> List[UtenteResponse]:
-    """Restituisce la lista completa dei profili salvati su PostgreSQL."""
-    chiudi_sessione = False
-    if db is None:
-        db = SessionLocal()
-        chiudi_sessione = True
-    try:
-        utenti = db.query(User).order_by(User.id.asc()).all()
-        return [_user_to_response(u) for u in utenti]
-    finally:
-        if chiudi_sessione:
-            db.close()
-
-
 @router.post("", response_model=UtenteResponse, status_code=status.HTTP_201_CREATED)
 def crea_utente(payload: UtenteCreate, db: Session = Depends(get_db)):
     pal, bmr, tdee, macro = calcola_tdee_e_macro(
@@ -228,7 +175,6 @@ def crea_utente(payload: UtenteCreate, db: Session = Depends(get_db)):
         altezza_cm=payload.altezza_cm,
         eta=payload.eta,
         livello_attivita=payload.livello_attivita,
-        pal_personalizzato=payload.pal_personalizzato,
     )
 
     nuovo_utente = User(
