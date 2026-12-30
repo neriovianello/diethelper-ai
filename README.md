@@ -28,6 +28,8 @@ frontend/  applicazione Flutter
 
 I comandi seguenti presuppongono che esistano le cartelle backend e frontend e che backend/requirements.txt sia presente. Se nel repository i percorsi o i nomi dei file sono diversi, aggiornarli prima di usare questa guida.
 
+Dalla cartella principale del repository avviare PostgreSQL e Redis con docker compose up -d.
+
 ### Backend
 
 Aprire un terminale nella cartella backend e installare le dipendenze:
